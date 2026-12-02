@@ -649,16 +649,22 @@
   }
   #modeConfirm[hidden]{display:none}
   /* 대원 분할(V2.66)·건물 층수(V2.72) 다이얼로그 — 스타일 공유 */
-  #crewSplit,#bldFloors{
+  #crewSplit,#bldFloors,#mapNamer{
     position:fixed; top:calc(var(--topH) + 12px); left:50%; transform:translateX(-50%);
     z-index:60; display:flex; flex-direction:column; gap:12px; min-width:250px; max-width:min(440px,92vw);
     background:var(--bg1); border:1px solid var(--edge-2); border-radius:12px;
     padding:15px 17px; box-shadow:0 8px 26px rgba(0,0,0,.5);
   }
-  #crewSplit[hidden],#bldFloors[hidden]{display:none}
-  #crewSplit .csT,#bldFloors .csT{font-size:13.5px; font-weight:700; color:var(--ink-hi)}
-  #crewSplit .csGrid,#bldFloors .csGrid{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
-  #crewSplit .csGrid .btn,#bldFloors .csGrid .btn{flex:0 0 auto; min-width:54px}
+  #crewSplit[hidden],#bldFloors[hidden],#mapNamer[hidden]{display:none}
+  #crewSplit .csT,#bldFloors .csT,#mapNamer .csT{font-size:13.5px; font-weight:700; color:var(--ink-hi)}
+  #crewSplit .csGrid,#bldFloors .csGrid,#mapNamer .csGrid{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  #crewSplit .csGrid .btn,#bldFloors .csGrid .btn,#mapNamer .csGrid .btn{flex:0 0 auto; min-width:54px}
+  /* 지도 탭 이름(V2.75): 사용자 이름 선택 → "이름+번호" */
+  #mapNamer .btn[aria-pressed="true"]{background:var(--amber); border-color:var(--amber); color:var(--amber-ink)}
+  #mnInput{flex:1 1 160px; min-width:0; height:34px; padding:0 10px; border-radius:8px;
+    border:1px solid var(--edge-2); background:var(--bg0,#111); color:var(--ink-hi); font:inherit; font-size:14px}
+  #mapNamer .mnPrev{font-size:12.5px; color:var(--ink-lo,#9aa)}
+  #mapNamer .mnPrev b{color:var(--ink-hi); font-size:14px}
   #bldFloors b{font-size:15px; min-width:64px; text-align:center}
   #modeConfirm .mcT{font-size:13.5px; font-weight:700; color:var(--ink-hi)}
   #modeConfirm .mcBtns{display:flex; gap:8px}
@@ -1087,7 +1093,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.74</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.75</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -1112,6 +1118,16 @@
   <div class="csGrid">
     <button class="btn" id="bfAuto">자동(높이 비례)</button>
     <button class="btn primary" id="bfClose">닫기</button>
+  </div>
+</div>
+<div id="mapNamer" hidden>
+  <div class="csT">새 지도 탭 — 사용자 이름</div>
+  <div class="csGrid" id="mnQuick"></div>
+  <div class="csGrid"><input id="mnInput" maxlength="8" placeholder="직접 입력 (예: 홍길동)" autocomplete="off"></div>
+  <div class="mnPrev">탭 이름: <b id="mnPrev"></b> · 이 기기에 기억됩니다</div>
+  <div class="csGrid">
+    <button class="btn" id="mnCancel">취소</button>
+    <button class="btn primary" id="mnOk">추가</button>
   </div>
 </div>
 <div id="crewSplit" hidden>
@@ -2157,8 +2173,23 @@
 
   /* ── 지도 탭: 보드 하나에 지도 여러 장 — 각 장이 {n(이름), strokes, view, geo}를 독립 보유.
         전역 strokes/view/geo는 활성 탭(maps[mi])의 것을 가리키고, 전환·저장 때 동기화 ── */
+  /* V2.75: 새 지도 탭 이름 = 이 기기 사용자 이름 + 번호 (예: 지휘팀장1, 지휘팀장2) */
+  var MYNAME_K="fireboard-myname";
+  function myName(){ try{ return (localStorage.getItem(MYNAME_K)||"").trim(); }catch(e){ return ""; } }
+  function setMyName(v){ try{ localStorage.setItem(MYNAME_K, v); }catch(e){} }
+  function nextTabName(base, list){
+    var mx=0;
+    (list||[]).forEach(function(m){
+      var n=(m&&m.n)||"";
+      if(n.indexOf(base)!==0) return;
+      var r=n.slice(base.length).trim();
+      if(/^\d+$/.test(r)) mx=Math.max(mx,+r);
+      else if(!r) mx=Math.max(mx,1);
+    });
+    return base+(base==="지도"?" ":"")+(mx+1);
+  }
   var maps=(SAVED&&SAVED.maps&&SAVED.maps.length)?SAVED.maps
-    :[{n:"지도 1", strokes:(SAVED&&SAVED.strokes)||[], view:(SAVED&&SAVED.view)||{s:1,tx:0,ty:0}, geo:(SAVED&&SAVED.geo)||null}];
+    :[{n:(!SAVED&&myName())?myName()+"1":"지도 1", strokes:(SAVED&&SAVED.strokes)||[], view:(SAVED&&SAVED.view)||{s:1,tx:0,ty:0}, geo:(SAVED&&SAVED.geo)||null}];
   maps.forEach(function(m){ if(!m.strokes) m.strokes=[]; if(!m.view) m.view={s:1,tx:0,ty:0}; });
   var mi=(SAVED&&SAVED.mi>=0&&SAVED.mi<maps.length)?SAVED.mi:0;
   function syncMapState(){ if(maps[mi]){ maps[mi].strokes=strokes; maps[mi].view=view; maps[mi].geo=geo; } }
@@ -3621,15 +3652,51 @@
     });
     var add=document.createElement("button");
     add.id="mapAdd"; add.textContent="＋"; add.setAttribute("aria-label","지도 탭 추가");
-    add.addEventListener("click",function(){
-      syncMapState();
-      maps.push({n:"지도 "+(maps.length+1), strokes:[], view:{s:1,tx:0,ty:0}, geo:null});
-      log("지도 탭 추가: "+maps[maps.length-1].n);
-      switchMap(maps.length-1);
-      openPreset();   /* 새 지도는 출동대 구성이 비어 있으므로 프리셋부터 */
-    });
+    add.addEventListener("click",openMapNamer);
     mapTabsEl.appendChild(add);
   }
+  function addMapTab(name){
+    syncMapState();
+    maps.push({n:name, strokes:[], view:{s:1,tx:0,ty:0}, geo:null});
+    log("지도 탭 추가: "+name);
+    switchMap(maps.length-1);
+    openPreset();   /* 새 지도는 출동대 구성이 비어 있으므로 프리셋부터 */
+  }
+  /* 새 지도 탭 다이얼로그(V2.75): 사용자 이름 선택(기기 기억) → "이름+번호" */
+  var mapNamerEl=document.getElementById("mapNamer"),
+      mnQuick=document.getElementById("mnQuick"),
+      mnInput=document.getElementById("mnInput"),
+      mnPrev=document.getElementById("mnPrev"), mnSel="";
+  var MN_ROLES=["지휘팀장","선착대장","안전점검관","조사원","지도"];
+  function mnRender(){
+    mnQuick.querySelectorAll(".btn").forEach(function(b){
+      b.setAttribute("aria-pressed", (b.dataset.v===mnSel&&!mnInput.value.trim())?"true":"false");
+    });
+    var base=mnInput.value.trim()||mnSel;
+    mnPrev.textContent=base?nextTabName(base, maps):"—";
+    document.getElementById("mnOk").disabled=!base;
+  }
+  MN_ROLES.forEach(function(r){
+    var b=document.createElement("button");
+    b.className="btn"; b.textContent=r==="지도"?"지도 (번호만)":r; b.dataset.v=r;
+    b.addEventListener("click",function(){ mnSel=r; mnInput.value=""; mnRender(); });
+    mnQuick.appendChild(b);
+  });
+  function openMapNamer(){
+    var nm=myName()||"지휘팀장";
+    if(MN_ROLES.indexOf(nm)>=0){ mnSel=nm; mnInput.value=""; } else { mnSel=""; mnInput.value=nm; }
+    mapNamerEl.hidden=false; mnRender();
+  }
+  mnInput.addEventListener("input",mnRender);
+  mnInput.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); document.getElementById("mnOk").click(); } });
+  document.getElementById("mnCancel").addEventListener("click",function(){ mapNamerEl.hidden=true; });
+  document.getElementById("mnOk").addEventListener("click",function(){
+    var base=(mnInput.value.trim()||mnSel).slice(0,8);
+    if(!base) return;
+    setMyName(base);
+    mapNamerEl.hidden=true;
+    addMapTab(nextTabName(base, maps));
+  });
   function deleteMap(i){
     if(maps.length<2||!maps[i]) return;
     /* 이 탭 소속 말은 함께 삭제(탭별 독립 구성), 뒤 탭 말들의 소속 번호 당김 */
