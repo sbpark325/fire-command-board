@@ -1093,7 +1093,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.75</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.76</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -1121,7 +1121,7 @@
   </div>
 </div>
 <div id="mapNamer" hidden>
-  <div class="csT">새 지도 탭 — 사용자 이름</div>
+  <div class="csT" id="mnTitle">새 지도 탭 — 사용자 이름</div>
   <div class="csGrid" id="mnQuick"></div>
   <div class="csGrid"><input id="mnInput" maxlength="8" placeholder="직접 입력 (예: 홍길동)" autocomplete="off"></div>
   <div class="mnPrev">탭 이름: <b id="mnPrev"></b> · 이 기기에 기억됩니다</div>
@@ -1218,6 +1218,17 @@
       <button data-shape="st-med" aria-pressed="false">임시의료소</button>
       <button data-shape="st-hyd" aria-pressed="false">소화전</button>
       <button data-shape="st-crew" aria-pressed="false">대원</button>
+      <span class="menuSep"></span>
+      <button data-shape="st-fire" aria-pressed="false">화점</button>
+      <button data-shape="st-smoke" aria-pressed="false">연기</button>
+      <button data-shape="st-pat" aria-pressed="false">환자</button>
+      <button data-shape="st-vic" aria-pressed="false">요구조자</button>
+      <button data-shape="st-dead" aria-pressed="false">사망자</button>
+      <button data-shape="st-haz" aria-pressed="false">위험물</button>
+      <button data-shape="st-gas" aria-pressed="false">가스</button>
+      <button data-shape="st-elec" aria-pressed="false">전기위험</button>
+      <button data-shape="st-col" aria-pressed="false">붕괴위험</button>
+      <button data-shape="st-entry" aria-pressed="false">진입구</button>
     </div>
     <div class="hint">두 손가락(터치)·휠/오른쪽 드래그(마우스) 화면 이동 · 말 탭=편집</div>
     <div id="emBanner" hidden>
@@ -2562,7 +2573,18 @@
     wait:{c:"#1E7233", icon:"wait", cap:"자원대기"},
     med:{c:"#D8262C", icon:"med", cap:"의료소"},
     hyd:{c:"#1D4ED8", icon:"hyd", cap:"소화전"},
-    crew:{c:"#F29A3C", icon:"crew", cap:"대원"}
+    crew:{c:"#F29A3C", icon:"crew", cap:"대원"},
+    /* V2.76 현장 상황 아이콘 */
+    fire:{c:"#E0432D", icon:"fire", cap:"화점"},
+    smoke:{c:"#5B6470", icon:"smoke", cap:"연기"},
+    pat:{c:"#C2185B", icon:"pat", cap:"환자"},
+    vic:{c:"#7C3AED", icon:"vic", cap:"요구조자"},
+    dead:{c:"#1F2937", icon:"dead", cap:"사망자"},
+    haz:{c:"#D97706", icon:"haz", cap:"위험물"},
+    gas:{c:"#0F766E", icon:"gas", cap:"가스"},
+    elec:{c:"#CA8A04", icon:"elec", cap:"전기위험"},
+    col:{c:"#92400E", icon:"col", cap:"붕괴위험"},
+    entry:{c:"#15803D", icon:"entry", cap:"진입구"}
   };
   function roundRectPath(x,y,w,h,r){
     ctx.beginPath();
@@ -2614,6 +2636,77 @@
         ctx.beginPath(); ctx.arc(0,-5.2,4.2,0,7); ctx.fill();              /* 머리 */
         ctx.beginPath(); ctx.arc(0,-6.2,5.4,Math.PI*1.05,Math.PI*1.95); ctx.fill(); /* 헬멧 */
         roundRectPath(-5.6,0.2, 11.2, 9, 4.4); ctx.fill();                 /* 몸통 */
+      }else if(d.icon==="fire"){
+        /* 화점: 불꽃 + 안쪽 심지 */
+        ctx.beginPath();
+        ctx.moveTo(0,-11);
+        ctx.bezierCurveTo(3,-6, 8.5,-3, 7.5,3);
+        ctx.bezierCurveTo(7,8, 3.5,10, 0,10);
+        ctx.bezierCurveTo(-3.5,10, -7,8, -7.5,3);
+        ctx.bezierCurveTo(-8,-1.5, -4.5,-3.5, -3.5,-7);
+        ctx.bezierCurveTo(-1.8,-4.5, -1,-3, -0.6,-2);
+        ctx.bezierCurveTo(0.6,-5, 0.8,-8, 0,-11);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle=d.c;
+        ctx.beginPath();
+        ctx.moveTo(0,-1); ctx.bezierCurveTo(2.5,2, 3.8,4, 3.2,6.2);
+        ctx.bezierCurveTo(2.6,8.3, -2.6,8.3, -3.2,6.2);
+        ctx.bezierCurveTo(-3.6,4.4, -1.6,2.6, 0,-1);
+        ctx.closePath(); ctx.fill();
+      }else if(d.icon==="smoke"){
+        /* 연기: 구름 덩어리 3개 + 바닥 */
+        ctx.beginPath(); ctx.arc(-4.5,2,4.6,0,7); ctx.fill();
+        ctx.beginPath(); ctx.arc(1.5,-2.5,5.6,0,7); ctx.fill();
+        ctx.beginPath(); ctx.arc(6,2.5,4,0,7); ctx.fill();
+        roundRectPath(-9,2,18,5.5,2.7); ctx.fill();
+      }else if(d.icon==="pat"){
+        /* 환자: 들것 위 누운 사람 + 작은 십자 */
+        ctx.beginPath(); ctx.arc(-7,-0.5,3,0,7); ctx.fill();               /* 머리 */
+        roundRectPath(-3.6,-3,13,5,2.5); ctx.fill();                       /* 몸 */
+        ctx.fillRect(-10.5,3.4,21,1.8);                                    /* 들것 */
+        ctx.fillRect(-9,5,1.6,3); ctx.fillRect(7.4,5,1.6,3);               /* 다리 */
+        ctx.fillRect(1.6,-10.4,2,6.4); ctx.fillRect(-0.6,-8.2,6.4,2);      /* 십자 */
+      }else if(d.icon==="vic"){
+        /* 요구조자: 두 팔 든 사람 */
+        ctx.beginPath(); ctx.arc(0,-6.5,3.3,0,7); ctx.fill();              /* 머리 */
+        roundRectPath(-3.4,-2.6,6.8,8,2.6); ctx.fill();                    /* 몸 */
+        ctx.fillRect(-3.2,5,2.6,5); ctx.fillRect(0.6,5,2.6,5);             /* 다리 */
+        ctx.lineCap="round"; ctx.lineWidth=2.4; ctx.strokeStyle="#fff";
+        ctx.beginPath(); ctx.moveTo(-3,-1.5); ctx.lineTo(-8,-9); ctx.moveTo(3,-1.5); ctx.lineTo(8,-9); ctx.stroke();
+      }else if(d.icon==="dead"){
+        /* 사망자: 흰 십자가 */
+        ctx.fillRect(-1.6,-10,3.2,20);
+        ctx.fillRect(-7,-5.2,14,3.2);
+      }else if(d.icon==="haz"){
+        /* 위험물: 흰 삼각형 + 느낌표 */
+        ctx.beginPath(); ctx.moveTo(0,-10); ctx.lineTo(10,8); ctx.lineTo(-10,8); ctx.closePath();
+        ctx.lineJoin="round"; ctx.lineWidth=2; ctx.strokeStyle="#fff"; ctx.stroke(); ctx.fill();
+        ctx.fillStyle=d.c;
+        ctx.fillRect(-1.3,-3.5,2.6,7);
+        ctx.beginPath(); ctx.arc(0,5.6,1.5,0,7); ctx.fill();
+      }else if(d.icon==="gas"){
+        /* 가스: 가스통 + GAS */
+        roundRectPath(-5,-6.5,10,15,3.6); ctx.fill();                      /* 통 */
+        ctx.fillRect(-2,-10,4,3.8);                                        /* 밸브 */
+        ctx.fillStyle=d.c; ctx.font="900 5.8px sans-serif";
+        ctx.fillText("GAS",0,1.6);
+      }else if(d.icon==="elec"){
+        /* 전기위험: 번개 */
+        ctx.beginPath();
+        ctx.moveTo(2.5,-11); ctx.lineTo(-6.5,1.5); ctx.lineTo(-0.5,1.5);
+        ctx.lineTo(-2.5,11); ctx.lineTo(6.5,-1.8); ctx.lineTo(0.6,-1.8); ctx.closePath(); ctx.fill();
+      }else if(d.icon==="col"){
+        /* 붕괴위험: 금 간 벽 + 떨어지는 조각 */
+        ctx.fillRect(-9,-8,8,6.5); ctx.fillRect(1,-8,8,6.5);
+        ctx.fillRect(-9,0.5,4,6.5); ctx.fillRect(-3,0.5,4.5,6.5);
+        ctx.save(); ctx.translate(6,5); ctx.rotate(0.45); ctx.fillRect(-2.6,-2.6,5.2,5.2); ctx.restore();
+        ctx.fillRect(-9,8.6,18,1.6);
+      }else if(d.icon==="entry"){
+        /* 진입구: 문틀 + 들어가는 화살표 */
+        ctx.lineWidth=2.2; ctx.strokeStyle="#fff"; ctx.lineJoin="round"; ctx.lineCap="round";
+        ctx.beginPath(); ctx.moveTo(0.5,-9); ctx.lineTo(8,-9); ctx.lineTo(8,9); ctx.lineTo(0.5,9); ctx.stroke();
+        ctx.fillRect(-9.5,-1.3,9,2.6);
+        ctx.beginPath(); ctx.moveTo(4.5,0); ctx.lineTo(-1.5,-5.5); ctx.lineTo(-1.5,5.5); ctx.closePath(); ctx.fill();
       }
       if(k2!==1) ctx.restore();
       if(d.icon==="crew"&&s.n>0){
@@ -3455,7 +3548,9 @@
   var shapeMenu=document.getElementById("shapeMenu");
   var SHAPE_NAMES={arrow:"화살표", rect:"사각형", building:"건물",
     "st-A":"방면 Ⓐ~Ⓓ","st-A1":"A방면","st-B":"B방면","st-C":"C방면","st-D":"D방면",
-    "st-RIT":"RIT","st-wait":"자원대기소","st-med":"임시의료소","st-hyd":"소화전","st-crew":"대원"};
+    "st-RIT":"RIT","st-wait":"자원대기소","st-med":"임시의료소","st-hyd":"소화전","st-crew":"대원",
+    "st-fire":"화점","st-smoke":"연기","st-pat":"환자","st-vic":"요구조자","st-dead":"사망자",
+    "st-haz":"위험물","st-gas":"가스","st-elec":"전기위험","st-col":"붕괴위험","st-entry":"진입구"};
   function closeShapeMenu(){
     shapeMenu.hidden=true; shapeBtn.setAttribute("aria-expanded","false");
   }
@@ -3666,14 +3761,16 @@
   var mapNamerEl=document.getElementById("mapNamer"),
       mnQuick=document.getElementById("mnQuick"),
       mnInput=document.getElementById("mnInput"),
-      mnPrev=document.getElementById("mnPrev"), mnSel="";
+      mnPrev=document.getElementById("mnPrev"), mnSel="", mnMode="add";
+  /* 번호 계산 대상: 추가=전체 탭, 첫 탭 이름 짓기=현재 탭 제외 */
+  function mnList(){ return mnMode==="first"?maps.filter(function(m,i){ return i!==mi; }):maps; }
   var MN_ROLES=["지휘팀장","선착대장","안전점검관","조사원","지도"];
   function mnRender(){
     mnQuick.querySelectorAll(".btn").forEach(function(b){
       b.setAttribute("aria-pressed", (b.dataset.v===mnSel&&!mnInput.value.trim())?"true":"false");
     });
     var base=mnInput.value.trim()||mnSel;
-    mnPrev.textContent=base?nextTabName(base, maps):"—";
+    mnPrev.textContent=base?nextTabName(base, mnList()):"—";
     document.getElementById("mnOk").disabled=!base;
   }
   MN_ROLES.forEach(function(r){
@@ -3682,20 +3779,32 @@
     b.addEventListener("click",function(){ mnSel=r; mnInput.value=""; mnRender(); });
     mnQuick.appendChild(b);
   });
-  function openMapNamer(){
+  function openMapNamer(mode){
+    mnMode=(mode==="first")?"first":"add";
+    document.getElementById("mnTitle").textContent=mnMode==="first"?"첫 지도 탭 — 사용자 이름":"새 지도 탭 — 사용자 이름";
+    document.getElementById("mnOk").textContent=mnMode==="first"?"확인":"추가";
+    document.getElementById("mnCancel").textContent=mnMode==="first"?"건너뛰기":"취소";
     var nm=myName()||"지휘팀장";
     if(MN_ROLES.indexOf(nm)>=0){ mnSel=nm; mnInput.value=""; } else { mnSel=""; mnInput.value=nm; }
     mapNamerEl.hidden=false; mnRender();
   }
   mnInput.addEventListener("input",mnRender);
   mnInput.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); document.getElementById("mnOk").click(); } });
-  document.getElementById("mnCancel").addEventListener("click",function(){ mapNamerEl.hidden=true; });
+  document.getElementById("mnCancel").addEventListener("click",function(){
+    mapNamerEl.hidden=true;
+    if(mnMode==="first") openPreset();   /* 건너뛰어도 프리셋 선택은 진행 */
+  });
   document.getElementById("mnOk").addEventListener("click",function(){
     var base=(mnInput.value.trim()||mnSel).slice(0,8);
     if(!base) return;
     setMyName(base);
     mapNamerEl.hidden=true;
-    addMapTab(nextTabName(base, maps));
+    var nm=nextTabName(base, mnList());
+    if(mnMode==="first"){
+      if(maps[mi]&&maps[mi].n!==nm){ maps[mi].n=nm; log("지도 탭 이름: "+nm); scheduleSave(); }
+      renderMapTabs();
+      openPreset();
+    }else addMapTab(nm);
   });
   function deleteMap(i){
     if(maps.length<2||!maps[i]) return;
@@ -5756,7 +5865,11 @@
   log(SAVED ? "보드 복원 (자동 저장 켜짐)" : "새 보드 시작 (자동 저장 켜짐)");
 
   /* 새 보드(저장 이력 없음)면 출동대 프리셋 선택부터 시작 */
-  if(!SAVED) openPreset();
+  /* V2.76: 첫 지도 탭도 사용자 이름부터 고르고 → 프리셋 (참여 링크로 들어온 경우는 생략) */
+  if(!SAVED){
+    if(/[?&]join=/.test(location.search)) openPreset();
+    else openMapNamer("first");
+  }
 
   /* ── 2단계: 다기기 실시간 동기화 (Firebase Firestore) ──
      보드를 "공유"하면 rooms/{코드} 문서에 상태를 미러링하고,
