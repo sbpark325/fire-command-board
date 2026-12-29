@@ -263,14 +263,14 @@
   .mapCtl button[hidden],.zoom button[hidden]{display:none}
   .mapCtl button + button,.zoom button + button{border-top:1px solid var(--edge)}
   .mapCtl button:active,.zoom button:active{background:var(--press)}
-  .mapCtl button[aria-pressed="true"]{background:var(--amber); color:var(--amber-ink)}
+  .mapCtl button[aria-pressed="true"]{background:var(--pick); color:var(--pick-ink)}
   .zoom #zoomPct{font-size:var(--t1); font-variant-numeric:tabular-nums; color:var(--ink-mid)}
   .zoom .ic,.mapCtl .ic{width:20px; height:20px}
   #mapClearBtn{font-size:var(--t1); color:var(--ink-mid)}
   #mapClearBtn.arm{background:var(--red); color:#fff}
   #hydLegend{
     position:absolute; left:10px; bottom:84px; z-index:18; display:flex; flex-direction:column; gap:5px;
-    background:var(--float); border-radius:11px; padding:9px 12px; pointer-events:none;
+    background:var(--float); border-radius:11px; padding:9px 12px; pointer-events:none; box-shadow:var(--shadow);
   }
   #hydLegend[hidden]{display:none}
   #hydLegend .hlT{font-size:var(--t1); font-weight:500; color:var(--ink-lo); margin-bottom:1px}
@@ -1308,7 +1308,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.85</span>
+  <span class="proto">V 2.86</span>
 </nav>
 </div>
 
