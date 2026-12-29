@@ -390,6 +390,12 @@
   .chip .sq:active{background:var(--amber)}
   #laneList .laneBody .chip .x{display:none}
   #planLayer .chip .sq{display:flex}
+  /* 지도를 축소하면 말도 같이 작아진다(V2.93). 많이 작아지면 이름만 남겨 글자를 읽을 수 있게 하고, 누르는 범위는 넉넉히 둔다 */
+  #planLayer .chip{scale:var(--ck,1)}
+  #planLayer.far .chip .x,#planLayer.far .chip .sq,#planLayer.mini .chip svg{display:none}
+  #planLayer.far .chip::before{content:""; position:absolute; inset:-12px}
+  #planLayer.mini .chip{padding:0 7px}
+  #planLayer.mini .chip .lb{font-size:var(--t4)}
 
   /* ── 미배치 ── */
   .tray{display:flex; align-items:center; height:var(--trayH); padding:0 6px 0 14px; background:var(--bg0); border-top:1px solid var(--edge)}
@@ -1313,7 +1319,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.92</span>
+  <span class="proto">V 2.93</span>
 </nav>
 </div>
 
@@ -3994,7 +4000,15 @@
     planLayer.appendChild(chip);
     positionPlanChip(chip);
   }
+  /* 말 크기 배율: 100% 이상은 원래 크기, 그 아래는 지도와 같이 줄고 이름이 읽히는 45%에서 멈춘다 */
+  var chipKs=0;
+  function chipK(){ return Math.max(.45,Math.min(1,view.s)); }
   function positionPlanChip(chip){
+    var k=chipK();
+    if(k!==chipKs){
+      chipKs=k; planLayer.style.setProperty("--ck",k);
+      planLayer.classList.toggle("far",k<.8); planLayer.classList.toggle("mini",k<.65);
+    }
     chipApplyVis(chip);
     chip.style.left=(chip.dataset.wx*view.s+view.tx-(chip.offsetWidth||CHIP)/2)+"px";
     chip.style.top =(chip.dataset.wy*view.s+view.ty-(chip.offsetHeight||CHIP)/2)+"px";
@@ -4027,8 +4041,10 @@
           moved:false, over:null, from:chipZone(chip)};
     /* 정보 창·미배치 줄은 넘치는 부분이 잘리므로, 끄는 동안은 복제본을 화면 맨 위에 띄운다 (V2.84) */
     var r=chip.getBoundingClientRect(), g=drag.ghost=chip.cloneNode(true);
-    g.classList.add("ghost"); g.style.cssText="left:"+r.left+"px;top:"+r.top+"px;width:"+r.width+"px";
-    g.hidden=true; document.body.appendChild(g);
+    g.classList.add("ghost"); document.body.appendChild(g);
+    /* 지도에서 작아진 말도 끌 때는 원래 크기로, 가운데를 맞춰 띄운다 */
+    g.style.cssText="left:"+(r.left+r.width/2-g.offsetWidth/2)+"px;top:"+(r.top+r.height/2-g.offsetHeight/2)+"px;width:"+g.offsetWidth+"px";
+    g.hidden=true;
     chip.addEventListener("pointermove",dragMove);
     chip.addEventListener("pointerup",dragEnd);
     chip.addEventListener("pointercancel",dragCancel);
@@ -5156,13 +5172,13 @@
       var g=snap.getContext("2d");
       g.fillStyle="#fff"; g.fillRect(0,0,snap.width,snap.height);
       g.drawImage(cv,0,0);
-      var dpr=cv.width/(cv.getBoundingClientRect().width||cv.width);
+      var dpr=cv.width/(cv.getBoundingClientRect().width||cv.width), cd=dpr*Math.max(.65,chipK());   /* 말도 화면처럼 줄이되 인쇄물에서 읽히게 */
       planLayer.querySelectorAll(".chip").forEach(function(c){
         if(+(c.dataset.mi||0)!==mi) return;
         var x=(+c.dataset.wx*view.s+view.tx)*dpr, y=(+c.dataset.wy*view.s+view.ty)*dpr;
         var t=c.dataset.name;
-        g.font="600 "+Math.round(12*dpr)+"px "+UIF;
-        var w=g.measureText(t).width+16*dpr, h=20*dpr, r=h/2;
+        g.font="600 "+Math.round(12*cd)+"px "+UIF;
+        var w=g.measureText(t).width+16*cd, h=20*cd, r=h/2;
         g.beginPath();
         g.moveTo(x-w/2+r,y-h/2); g.arcTo(x+w/2,y-h/2,x+w/2,y+h/2,r);
         g.arcTo(x+w/2,y+h/2,x-w/2,y+h/2,r); g.arcTo(x-w/2,y+h/2,x-w/2,y-h/2,r);
@@ -6109,7 +6125,7 @@
     ["출동대 배치","지도 아래 미배치 줄의 출동대를 지도나 \"현황\" 탭의 상태 칸으로 끌어 놓습니다. 상태 칸의 빈 곳을 탭해 골라 넣을 수도 있습니다. 한 번 탭하면 이름·색 편집, 두 번 탭하면 정보 카드(제원, 인원 조정, 연락처)가 열립니다."],
     ["대원 표시","지도 위 출동대 왼쪽 모서리의 사람 버튼을 누르면 대원 심볼이 나옵니다. 인원이 2명 이상인 심볼을 선택하면 \"쪼개기\"로 나눌 수 있습니다."],
     ["그리기와 표기","왼쪽 막대에서 펜, 지우개, 표기, 메모, 사진을 고릅니다. 표기에는 화살표, 사각형, 건물(층수 설정)과 방면 A~D, 화점, 연기, 요구조자, 환자, 위험물, 진입구, 소화전, RIT, 자원대기소, 임시의료소 등이 있습니다. \"되돌리기\"로 마지막 그림을 취소합니다."],
-    ["지도","지도 오른쪽 위 \"지도\"를 켜면 실제 지도가 깔리고 위성, 용수(울산 소방용수), 주소 검색, 지우기가 나옵니다. 배율과 현 위치 버튼은 오른쪽 아래에 있습니다."],
+    ["지도","지도 오른쪽 위 \"지도\"를 켜면 실제 지도가 깔리고 위성, 용수(울산 소방용수), 주소 검색, 지우기가 나옵니다. 배율과 현 위치 버튼은 오른쪽 아래에 있습니다. 지도를 축소하면 출동대 말도 같이 작아지고, 80%보다 작으면 말의 ×와 대원 버튼이 숨으니 확대해서 누르면 됩니다."],
     ["날씨","맨 위에 풍향·풍속·기온이 나오고, 누르면 6시간 예보와 \"기록에 남기기\"가 있습니다. 지도 화면 중심 위치 기준의 예보모델값입니다."],
     ["현황·체크리스트·무전문·기록","오른쪽 막대(세로 화면은 맨 아래)의 탭을 누르면 창이 열리고, 같은 탭을 다시 누르면 닫혀 지도가 넓어집니다. 현황에는 우선순위와 상태 칸이 함께 있고, 상태 칸 이름은 눌러서 고치고 칸 추가와 삭제는 \"칸 편집\"에서 합니다. 체크한 시각은 기록에 남고, 무전문은 예문을 골라 송신 기록을 남깁니다."],
     ["비상","맨 위 오른쪽 빨간 \"비상\"에서 긴급탈출 또는 붕괴위험을 선언하면 경보와 경과 시간, 절차가 표시됩니다."],
@@ -7053,6 +7069,7 @@
     }
     var done=chatDo(acts,spots,m0,say), b=[], w, bar;
     if(acts.some(function(a){ return /기록$|^무전$/.test(a.do); })) chatLast=null;   /* 기록 뒤의 "되돌려줘"가 그 전 작업을 되돌리지 않게 */
+    if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
