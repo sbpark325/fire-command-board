@@ -761,7 +761,6 @@
     padding:10px 12px; color:var(--ink-hi); font:inherit; font-size:16px}
   #chatInput:focus{outline:none; border-color:var(--amber)}
   .chIn .btn{flex:0 0 auto}
-  body.printing #chatPanel{display:none}
 
   /* 날씨(V2.78) — 지도 우측 상단 둘째 줄(집계 배지 아래) */
   #wxPill{
@@ -1151,7 +1150,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.79</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.80</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -6144,7 +6143,7 @@
   var CHAT_GUIDE=[
     "보드와 지도 탭: 사건 1건이 보드 1개입니다. 상단 \"목록\"에서 보드를 새로 만들거나 바꿉니다. 지도 위쪽의 ＋로 지도 탭을 추가하고, 탭 이름을 두 번 탭하면 이름을 바꿉니다. 탭마다 그림과 출동대 배치가 따로입니다.",
     "출동대 추가: 아래쪽 \"프리셋\"에서 관서를 골라 추가하거나, ＋로 직접 만들거나, \"지령서\"로 출동지령서 사진을 읽어 한꺼번에 만듭니다(AI 키 또는 기기 내 OCR 필요).",
-    "출동대 배치: 아래쪽 미배치 칸의 출동대를 지도나 오른쪽 상태 칸으로 끌어 놓습니다. 상태 칸을 탭해 골라 넣을 수도 있습니다. 한 번 탭하면 이름·색 편집, 두 번 탭하면 정보 카드(제원, 인원 조정, 연락처)가 열립니다.",
+    "출동대 배치: 아래쪽 미배치 칸의 출동대를 지도나 오른쪽 상태 칸으로 끌어 놓습니다. 상태 칸의 빈 곳을 탭해 골라 넣을 수도 있습니다. 한 번 탭하면 이름·색 편집, 두 번 탭하면 정보 카드(제원, 인원 조정, 연락처)가 열립니다.",
     "대원 표시: 지도 위 출동대의 주황색 배지를 누르면 대원 심볼이 나옵니다. 인원이 2명 이상인 심볼을 선택하면 \"쪼개기\"로 나눌 수 있습니다.",
     "그리기: 아래쪽 도구에서 펜, 지우개, 메모, 도형, 사진을 고릅니다. 도형에는 화살표, 사각형, 건물(층수 설정)과 방면 A~D, RIT, 자원대기소, 임시의료소, 소화전, 화점, 연기, 환자, 요구조자, 위험물, 진입구 등의 표기가 있습니다. \"되돌리기\"로 마지막 그림을 취소합니다.",
     "지도: 왼쪽 \"지도\"를 켜면 실제 지도가 깔립니다. ◎는 현 위치, 돋보기는 주소 검색, \"위성\"은 위성사진, \"용수\"는 울산 소방용수 위치입니다.",
@@ -6192,7 +6191,7 @@
   /* full=true: 모델에 보낼 전체 자료 / false: 화면에 바로 보여 줄 요약 */
   function chatState(full){
     var a=["사건명: "+(incidentEl.textContent.trim()||"입력 없음")], vch=0, pp=0;
-    if(full) a.unshift("현재 시각: "+new Date().toLocaleDateString("ko-KR")+" "+now());
+    if(full) a.unshift("현재 시각: "+new Date().toLocaleDateString("ko-KR")+" "+now(), "이 기기의 권한: "+(VIEWER?"보기 전용(보드를 수정할 수 없음)":"편집 가능"));
     a.push("비상 선언: "+(emState?emState.t+" ("+emState.at+" 선언, 해제 안 됨)":"없음"));
     document.querySelectorAll("#laneList .chip, #planLayer .chip").forEach(function(c){ vch++; pp+=crewCount(c); });
     a.push("배치된 출동대 집계(전체 지도 탭): "+vch+"대, 확인된 인원 "+pp+"명");
@@ -6281,7 +6280,7 @@
     }
     if(!chatOk(p)){
       chatAdd("note","질문할 때마다 보드 내용(사건명, 출동대 이름과 인원수, 지도 표기와 메모, 우선순위, 체크리스트, 활동 기록, 날씨)이 "+AI_PROV_INFO[p].name+" 서버로 전송됩니다. 대원 명단과 연락처는 보내지 않습니다."
-        +(p==="gemini"?" 무료 키로 보낸 내용은 구글의 서비스 개선에 쓰일 수 있습니다.":"")+" 기관 보안 정책을 확인한 뒤 사용하세요.");
+        +(p==="gemini"?" 무료 키로 보낸 내용은 구글의 서비스 개선에 쓰일 수 있습니다.":" 질문할 때마다 API 요금이 발생합니다.")+" 기관 보안 정책을 확인한 뒤 사용하세요.");
       chatActs([["동의하고 질문하기",function(){
         try{ localStorage.setItem("fireboard-chat-ok",(lsGet("fireboard-chat-ok")+","+p).replace(/^,/,"")); }catch(e){}
         chatGo(t,q);
