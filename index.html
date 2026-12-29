@@ -1150,7 +1150,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.80</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.81</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -6278,9 +6278,9 @@
       chatWait={t:t,q:q}; chatActs([["AI 설정 열기",chatOpenKey]]);
       return;
     }
-    if(!chatOk(p)){
+    if(p!=="gemini"&&!chatOk(p)){   /* Gemini는 사용자 결정으로 안내·동의 없이 바로 전송 (V2.81) */
       chatAdd("note","질문할 때마다 보드 내용(사건명, 출동대 이름과 인원수, 지도 표기와 메모, 우선순위, 체크리스트, 활동 기록, 날씨)이 "+AI_PROV_INFO[p].name+" 서버로 전송됩니다. 대원 명단과 연락처는 보내지 않습니다."
-        +(p==="gemini"?" 무료 키로 보낸 내용은 구글의 서비스 개선에 쓰일 수 있습니다.":" 질문할 때마다 API 요금이 발생합니다.")+" 기관 보안 정책을 확인한 뒤 사용하세요.");
+        +" 질문할 때마다 API 요금이 발생합니다. 기관 보안 정책을 확인한 뒤 사용하세요.");
       chatActs([["동의하고 질문하기",function(){
         try{ localStorage.setItem("fireboard-chat-ok",(lsGet("fireboard-chat-ok")+","+p).replace(/^,/,"")); }catch(e){}
         chatGo(t,q);
