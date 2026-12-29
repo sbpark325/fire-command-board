@@ -581,7 +581,7 @@
   #reportScroll{overflow-y:auto; padding:16px; background:#3a3d42; scrollbar-width:thin}
   /* 보고서 본문: 인쇄를 전제로 한 밝은 종이 스타일 */
   #reportPage{
-    background:#fff; color:#16181b; border-radius:4px; padding:30px 34px;
+    background:#fff; color:#16181b; font-weight:400; border-radius:4px; padding:30px 34px;
     font-size:var(--t2); line-height:1.55; box-shadow:0 4px 18px rgba(0,0,0,.45);
   }
   #reportPage h1{font-size:19px; margin:0 0 4px; letter-spacing:.02em}
@@ -994,7 +994,12 @@
     width:36px; height:36px; border-radius:50%; padding:0; border:none;
   }
   .swatch[aria-pressed="true"]{outline:2px solid var(--amber); outline-offset:3px}
-  .chipActions{display:flex; gap:8px; align-items:center}
+  .chipActions{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+  .chipActions .btn{white-space:nowrap}
+  @media (max-width:640px){
+    #chipInfoModal .chipActions{display:grid; grid-template-columns:1fr 1fr}
+    #chipInfoModal .chipActions .grow{display:none}
+  }
   .chipActions .grow{flex:1}
   .btn{
     border:1px solid transparent; background:var(--bg3); color:var(--ink-hi);
@@ -1308,13 +1313,13 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.86</span>
+  <span class="proto">V 2.87</span>
 </nav>
 </div>
 
 <div id="chipInfoModal" hidden>
   <div class="chipCard">
-    <h3>출동대 정보 <span style="letter-spacing:0;font-weight:600">— 말을 두 번 탭하면 열립니다</span></h3>
+    <h3>출동대 정보 <span style="margin-left:4px;font-size:var(--t2);font-weight:500;letter-spacing:0;color:var(--ink-lo)">말을 두 번 탭하면 열립니다</span></h3>
     <div id="ciBody"></div>
     <div class="chipActions">
       <button class="btn" id="ciContacts" title="연락처 JSON 파일을 이 기기에 불러옵니다">연락처 파일</button>
