@@ -1313,7 +1313,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.88</span>
+  <span class="proto">V 2.89</span>
 </nav>
 </div>
 
@@ -5335,12 +5335,13 @@
      404(모델 없음)·429(그 모델의 한도 초과)·5xx(혼잡·시간 초과)이면 다음 모델로 자동 재시도.
      대체 모델은 기기에 저장하지 않는다 — 막힌 모델만 10분 건너뛰고 다시 기본 모델부터 쓴다 (V2.83) */
   var AI_GEM_FALLBACKS=["gemini-helium","gemini-4-hydrogen","gemini-3.8-flash","gemini-3.5-flash-lite"];
-  var aiGemSkip={};
+  var aiGemSkip={}, aiGemSlow={};   /* Skip: 오류로 막힌 모델(공용). Slow: 챗봇에서 늦었던 모델 — 지령서 인식에는 적용하지 않는다 */
+  function aiGemOff(m, order){ return aiGemSkip[m]>Date.now()||!!order&&aiGemSlow[m]>Date.now(); }
   function aiGemNext(tried, order){
     var c=(order||AI_GEM_FALLBACKS).filter(function(m){ return tried.indexOf(m)<0; });
-    return c.filter(function(m){ return !(aiGemSkip[m]>Date.now()); })[0]||null;
+    return c.filter(function(m){ return !aiGemOff(m,order); })[0]||null;
   }
-  function aiGemStart(m, order){ return aiGemSkip[m]>Date.now()?(aiGemNext([m],order)||m):m; }
+  function aiGemStart(m, order){ return aiGemOff(m,order)?(aiGemNext([m],order)||m):m; }
   /* 요청 형식: 0=새 형식, 1=예전 필드, 2=예전 필드+생각 수준 생략. 400이면 한 단계씩 내려가고 통한 단계를 모델별로 기억한다.
      생각 수준을 빼면 모델 기본값(high)으로 돌아 크게 느려지므로 마지막에만 뺀다 (V2.88) */
   var aiGemForm={};
@@ -5374,7 +5375,7 @@
         aiPostGemini(req,m,[],o).then(function(x){
           if(over) return;
           /* 먼저 물었는데 아직 답이 없는 모델은 잠시 건너뛴다 */
-          opt.used.slice(0,opt.used.indexOf(o.lane.m)).forEach(function(n){ if(!(aiGemSkip[n]>Date.now())) aiGemSkip[n]=Date.now()+300000; });
+          opt.used.slice(0,opt.used.indexOf(o.lane.m)).forEach(function(n){ aiGemSlow[n]=Date.now()+300000; });
           end(); res(x);
         },function(e){ live--; if(!over&&!live){ end(); rej(e); } });
       }
@@ -6716,7 +6717,7 @@
       chatAdd("err",late?"AI 서버가 1분 동안 답하지 않아 멈췄습니다."+(opt.used?" (물어본 모델: "+opt.used.join(", ")+")":"")
         :(e instanceof TypeError?"AI 서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.":e.message));
       if(q){ var y=chatForm(q); chatAdd("note","대신 앱이 정해진 틀로 만들었습니다."); chatAdd("a",y); chatShare(y,q==="rpt"?"상황보고":"인수인계"); }
-      chatActs([["다시 묻기",function(){ chatGo(t,q); }]]);
+      if(!/^API 키/.test(e.message)) chatActs([["다시 묻기",function(){ chatGo(t,q); }]],true);
     }).then(function(){
       clearTimeout(to);
       if(ac===chatAC){ chatAC=null; chatBusy(false); }
