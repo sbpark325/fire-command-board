@@ -729,11 +729,38 @@
   }
 
   /* ── 주소 검색 모달 ── */
-  #searchModal{
+  #searchModal,#wxModal{
     position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center;
     background:rgba(0,0,0,.45);
   }
-  #searchModal[hidden]{display:none}
+  #searchModal[hidden],#wxModal[hidden]{display:none}
+  /* 날씨(V2.78) — 지도 우측 상단 둘째 줄(집계 배지 아래) */
+  #wxPill{
+    position:absolute; right:12px; top:54px; z-index:21;
+    display:flex; align-items:center; gap:7px; white-space:nowrap;
+    background:rgba(24,26,29,.88); border:1px solid var(--edge); border-radius:99px;
+    padding:7px 13px; font-size:13px; font-weight:600; color:var(--ink-hi);
+    font-variant-numeric:tabular-nums; box-shadow:var(--shadow);
+  }
+  #wxPill svg{width:15px; height:15px; flex:0 0 auto; color:var(--amber)}
+  #wxPill.off, #wxPill.off svg{color:var(--ink-lo)}
+  #wxPill.strong{border-color:#E0432D; color:#FF9C8A}
+  .wxNow{display:grid; grid-template-columns:auto 1fr; gap:7px 14px; margin:0; font-size:14px}
+  .wxNow dt{color:var(--ink-lo); font-weight:500}
+  .wxNow dd{margin:0; font-weight:600; color:var(--ink-hi); font-variant-numeric:tabular-nums}
+  .wxWind{display:flex; align-items:center; gap:12px; background:var(--bg2); border:1px solid var(--edge);
+    border-radius:12px; padding:12px 14px}
+  .wxWind svg{width:34px; height:34px; flex:0 0 auto; color:var(--amber)}
+  .wxWind b{display:block; font-size:17px; font-weight:700; color:var(--ink-hi)}
+  .wxWind span{font-size:12.5px; color:var(--ink-lo)}
+  .wxHr{width:100%; border-collapse:collapse; font-size:12.5px; color:var(--ink-hi); font-variant-numeric:tabular-nums}
+  .wxHr th{font-weight:500; color:var(--ink-lo); text-align:left; padding:4px 6px 4px 0}
+  .wxHr td{padding:5px 6px 5px 0; border-top:1px solid var(--edge)}
+  .wxHr .hi{color:#FF9C8A; font-weight:700}
+  #wxErr{color:#FF9C8A}
+  .wxSrc{margin:0; font-size:11.5px; line-height:1.5; color:var(--ink-lo)}
+  .wxSrc a{color:inherit}
+  body.viewer #wxLog{display:none}
   #searchInput{
     flex:1; min-width:0; background:var(--bg2); border:1px solid var(--edge-2); border-radius:9px;
     padding:11px 12px; color:var(--ink-hi); font:inherit; font-weight:600; font-size:14px;
@@ -1095,7 +1122,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.77</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.78</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -1170,6 +1197,7 @@
       <button id="deployStatHide" aria-label="집계 숨기기" title="집계를 숨깁니다 — 🚒 버튼으로 다시 표시">×</button>
     </div>
     <button id="deployStatShow" hidden aria-label="출동차량·인원 집계 표시" title="출동차량·인원 집계를 다시 표시합니다">🚒</button>
+    <button id="wxPill" class="off" title="현장 날씨 자세히 보기"><span id="wxPillTxt">날씨 확인 중</span></button>
     <div id="osmCredit" hidden>© OpenStreetMap contributors</div>
     <div id="hydLegend" hidden>
       <div class="hlT">소방용수</div>
@@ -1356,6 +1384,21 @@
       <span class="grow"></span>
       <button class="btn" id="noteCancel">취소</button>
       <button class="btn primary" id="noteOk">추가</button>
+    </div>
+  </div>
+</div>
+
+<div id="wxModal" hidden>
+  <div class="chipCard" role="dialog" aria-label="현장 날씨">
+    <h3>현장 날씨</h3>
+    <p class="presetSub" id="wxErr" hidden></p>
+    <div id="wxBody"></div>
+    <p class="wxSrc"><span id="wxWhere"></span><br>현장 관측값이 아니라 예보모델 계산값입니다. 실제 풍향은 현장에서 확인하세요.<br>자료: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
+    <div class="chipActions">
+      <button class="btn" id="wxReload">새로고침</button>
+      <button class="btn" id="wxLog">기록에 남기기</button>
+      <span class="grow"></span>
+      <button class="btn" id="wxClose">닫기</button>
     </div>
   </div>
 </div>
@@ -2292,6 +2335,7 @@
   function applyView(){
     zoomPct.textContent=Math.round(view.s*100)+"%";
     redraw(); updatePlanChips(); rebuildShapeX(); scheduleSave();
+    if(wxReady) wxKick();
   }
   function zoomAt(cx,cy,factor){
     var ns=clampScale(view.s*factor); factor=ns/view.s;
@@ -2447,6 +2491,7 @@
       ? "© Esri, Maxar, Earthstar Geographics"
       : "© OpenStreetMap contributors";
     redraw();
+    if(wxReady){ wxRender(); wxKick(); }
   }
   function centerOn(lat,lng){
     var O=geoOrg(); if(!O) return;
@@ -5172,6 +5217,7 @@
     if(emState) mrow("비상 발령", emState.t+" ("+emState.at+" 발령)");
     var m0=boardMeta();
     if(m0&&m0.share) mrow("공유 코드", m0.share+(VIEWER?" (이 기기: 보기 전용)":""));
+    if(wxUsable()) mrow("기상", wxLine());
     mrow("지도 탭", maps.map(function(m,i){return (m.n||"지도 "+(i+1));}).join(", "));
 
     /* 2. 지도 현황 (현재 탭 스냅샷) */
@@ -5865,6 +5911,160 @@
   }
   refreshCounts();
   log(SAVED ? "보드 복원 (자동 저장 켜짐)" : "새 보드 시작 (자동 저장 켜짐)");
+
+  /* ── 날씨 (V2.78, Open-Meteo — 키 불필요·비영리 무료·CC BY 4.0) ──
+     위치=화면에 보이는 지도 중심(지도가 꺼져 있으면 기준점, 없으면 울산 기본).
+     보드 데이터·동기화에는 넣지 않는다(기기별 표시). 자동 갱신은 기록을 남기지 않고
+     "기록에 남기기"를 누를 때만 활동 기록에 한 줄 남긴다.
+     서비스워커 캐시 대상에 넣지 말 것 — 옛 날씨가 현재 값처럼 보이게 된다. */
+  var WX_K="fireboard-wx", WX_AGE=10*60000, WX_OLD=60*60000, WX_KM=2;
+  var WX_DIRS=["북","북북동","북동","동북동","동","동남동","남동","남남동","남","남남서","남서","서남서","서","서북서","북서","북북서"];
+  var wx=null, wxSeq=0, wxBusy=false, wxFail=0, wxTimer=null;
+  var wxPill=document.getElementById("wxPill"), wxModal=document.getElementById("wxModal"),
+      wxBody=document.getElementById("wxBody"), wxErr=document.getElementById("wxErr");
+  try{ wx=JSON.parse(localStorage.getItem(WX_K)||"null"); if(!wx||!wx.d||!wx.d.current) wx=null; }catch(e){ wx=null; }
+  function unmerc(x,y){
+    var n=TILE*Math.pow(2,BASEZ);
+    return {lat:Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI, lng:x/n*360-180};
+  }
+  function wxPos(){
+    if(!geo||geo.lat==null) return {lat:35.54, lng:129.31, src:"울산 기본 위치"};
+    if(!geo.on) return {lat:geo.lat, lng:geo.lng, src:"지도 기준점"};
+    var r=wrap.getBoundingClientRect(), c=s2w(r.width/2, r.height/2), O=geoOrg();
+    var p=unmerc(c[0]+O.x, c[1]+O.y);
+    return {lat:p.lat, lng:p.lng, src:"지도 화면 중심"};
+  }
+  function wxKm(a,b){
+    var k=Math.PI/180, dx=(a.lng-b.lng)*Math.cos((a.lat+b.lat)/2*k), dy=a.lat-b.lat;
+    return Math.sqrt(dx*dx+dy*dy)*111.2;
+  }
+  function wxNear(){ return !!wx&&wxKm(wx,wxPos())<=WX_KM; }
+  function wxUsable(){ return wxNear()&&Date.now()-wx.at<WX_OLD; }   /* 같은 위치 + 1시간 이내 */
+  function wxDir(deg){ return WX_DIRS[Math.round(deg/22.5)%16]; }
+  function wxSky(c){
+    if(c===0) return "맑음"; if(c===1) return "대체로 맑음"; if(c===2) return "구름 조금"; if(c===3) return "흐림";
+    if(c===45||c===48) return "안개"; if(c>=51&&c<=57) return "이슬비"; if(c===66||c===67) return "어는 비";
+    if(c>=61&&c<=65) return "비"; if(c>=71&&c<=77) return "눈"; if(c>=80&&c<=82) return "소나기";
+    if(c===85||c===86) return "소낙눈"; if(c>=95) return "뇌우"; return "-";
+  }
+  function wxStrong(ws,g){ return ws>=14||g>=20; }   /* 육상 강풍주의보 수준 */
+  function wxN(v){ return v==null?"-":(Math.round(v*10)/10).toFixed(1); }
+  function wxWindTxt(c){ return c.wind_speed_10m<0.3?"바람 거의 없음":wxDir(c.wind_direction_10m)+"풍 "+wxN(c.wind_speed_10m)+"m/s"; }
+  function wxLine(){
+    var c=wx.d.current;
+    return wxSky(c.weather_code)+", 기온 "+wxN(c.temperature_2m)+"℃, 습도 "+Math.round(c.relative_humidity_2m)+"%, "
+      +wxWindTxt(c)+" (순간 "+wxN(c.wind_gusts_10m)+"m/s), "
+      +(c.precipitation>0?"강수 "+wxN(c.precipitation)+"mm":"강수 없음")+" — "+c.time.slice(11,16)+" 예보모델값";
+  }
+  /* 화살표: 위=북. 바람이 불어가는 쪽(=연기가 가는 쪽)을 가리킨다 */
+  function wxArrow(deg){
+    var ns="http://www.w3.org/2000/svg", v=document.createElementNS(ns,"svg"), p=document.createElementNS(ns,"path");
+    v.setAttribute("viewBox","0 0 24 24"); v.setAttribute("aria-hidden","true");
+    v.style.transform="rotate("+((deg+180)%360)+"deg)";
+    p.setAttribute("d","M12 2 19 20 12 16 5 20Z"); p.setAttribute("fill","currentColor");
+    v.appendChild(p); return v;
+  }
+  function wxRender(){
+    var ok=wxUsable(), c=ok&&wx.d.current, span=document.getElementById("wxPillTxt");
+    var late=ok&&(Date.now()-wx.at>WX_AGE*2);   /* 갱신이 두 번 이상 밀림 */
+    var old=wxPill.querySelector("svg"); if(old) old.remove();
+    wxPill.classList.toggle("off", !ok||late);
+    wxPill.classList.toggle("strong", !!(ok&&wxStrong(c.wind_speed_10m,c.wind_gusts_10m)));
+    if(ok){
+      /* 지도가 꺼진 평면도는 위쪽이 북쪽이라는 보장이 없으므로 화살표를 그리지 않는다 */
+      if(geo&&geo.on&&c.wind_speed_10m>=0.3) wxPill.insertBefore(wxArrow(c.wind_direction_10m), span);
+      span.textContent=wxWindTxt(c)+" · "+wxN(c.temperature_2m)+"℃"+(late?" ("+c.time.slice(11,16)+")":"");
+    }else span.textContent=wxFail?"날씨 확인 불가":"날씨 확인 중";
+    if(!wxModal.hidden) wxRenderModal();
+  }
+  function wxEl(tag,cls,txt,par){
+    var e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt;
+    if(par) par.appendChild(e); return e;
+  }
+  function wxRenderModal(){
+    var ok=wxUsable(), pos=wxPos();
+    wxBody.textContent="";
+    wxErr.hidden=!wxFail;
+    wxErr.textContent=ok?"갱신하지 못했습니다. 아래는 마지막으로 받은 값입니다."
+                        :"날씨를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침을 누르세요.";
+    document.getElementById("wxLog").disabled=!ok;
+    document.getElementById("wxReload").disabled=wxBusy;
+    document.getElementById("wxWhere").textContent="위치: "+pos.src+(ok?" · "+wx.d.current.time.slice(11,16)+" 기준":"");
+    if(!ok){ if(!wxFail) wxEl("p","presetSub","불러오는 중…",wxBody); return; }
+    var c=wx.d.current, calm=c.wind_speed_10m<0.3;
+    wxBody.style.cssText="display:flex;flex-direction:column;gap:12px";
+    var w=wxEl("div","wxWind",null,wxBody);
+    if(!calm) w.appendChild(wxArrow(c.wind_direction_10m));
+    var wt=wxEl("div",null,null,w);
+    wxEl("b",null,wxWindTxt(c),wt);
+    wxEl("span",null,calm?"풍향 판단이 어렵습니다":wxDir(c.wind_direction_10m)+"쪽에서 불어 "+wxDir((c.wind_direction_10m+180)%360)+"쪽으로 갑니다 (화면 위가 북쪽)",wt);
+    var dl=wxEl("dl","wxNow",null,wxBody);
+    function row(k,v){ wxEl("dt",null,k,dl); wxEl("dd",null,v,dl); }
+    row("순간풍속", wxN(c.wind_gusts_10m)+"m/s"+(wxStrong(c.wind_speed_10m,c.wind_gusts_10m)?" (강풍주의보 수준)":""));
+    row("날씨", wxSky(c.weather_code)+(c.precipitation>0?", 강수 "+wxN(c.precipitation)+"mm":""));
+    row("기온", wxN(c.temperature_2m)+"℃ (체감 "+wxN(c.apparent_temperature)+"℃)");
+    row("습도", Math.round(c.relative_humidity_2m)+"%");
+    var h=wx.d.hourly, tb=null, n=0;
+    if(h&&h.time) h.time.forEach(function(t,i){
+      if(t<=c.time||n>=6) return;
+      if(!tb){
+        tb=wxEl("table","wxHr",null,wxBody);
+        var hr=wxEl("tr",null,null,tb);
+        ["시각","바람(순간)","날씨","기온","강수확률"].forEach(function(x){ wxEl("th",null,x,hr); });
+      }
+      n++;
+      var tr=wxEl("tr",null,null,tb);
+      wxEl("td",null,t.slice(11,16),tr);
+      wxEl("td",wxStrong(h.wind_speed_10m[i],h.wind_gusts_10m[i])?"hi":null,
+        wxDir(h.wind_direction_10m[i])+" "+wxN(h.wind_speed_10m[i])+" ("+wxN(h.wind_gusts_10m[i])+")",tr);
+      wxEl("td",null,wxSky(h.weather_code[i]),tr);
+      wxEl("td",null,wxN(h.temperature_2m[i])+"℃",tr);
+      wxEl("td",null,h.precipitation_probability[i]==null?"-":h.precipitation_probability[i]+"%",tr);
+    });
+  }
+  function wxLoad(force){
+    var fresh=wxNear()&&Date.now()-wx.at<WX_AGE;
+    if(!force&&(fresh||wxBusy||(wxFail&&Date.now()-wxFail<60000))) return;   /* 실패 후 1분 간격 재시도 */
+    var pos=wxPos(), seq=++wxSeq, ac=window.AbortController?new AbortController():null;
+    /* 전송 좌표는 소수 둘째 자리(약 1km)로 반올림 */
+    var la=pos.lat.toFixed(2), ln=pos.lng.toFixed(2);
+    var to=setTimeout(function(){ if(ac) ac.abort(); done(null); },12000);
+    wxBusy=true; wxRender();
+    function done(d){
+      if(seq!==wxSeq) return;
+      seq=-1; clearTimeout(to); wxBusy=false;
+      if(d&&d.current&&d.current.wind_direction_10m!=null){
+        wx={lat:+la, lng:+ln, at:Date.now(), d:d}; wxFail=0;
+        try{ localStorage.setItem(WX_K, JSON.stringify(wx)); }catch(e){}
+      }else wxFail=Date.now();
+      wxRender();
+      wxKick();   /* 받는 사이 지도를 옮겼으면 새 위치로 다시 */
+    }
+    fetch("https://api.open-meteo.com/v1/forecast?latitude="+la+"&longitude="+ln
+        +"&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+        +"&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+        +"&forecast_hours=8&wind_speed_unit=ms&timezone=Asia%2FSeoul", ac?{signal:ac.signal}:{})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .then(done,function(){ done(null); });
+  }
+  var wxWasNear=null;
+  function wxKick(){   /* 지도 이동·탭 전환 후 1.5초 조용하면 위치를 다시 본다 */
+    var nr=wxNear(); if(nr!==wxWasNear){ wxWasNear=nr; wxFail=nr?wxFail:0; wxRender(); }
+    clearTimeout(wxTimer); wxTimer=setTimeout(function(){ if(!document.hidden) wxLoad(); },1500);
+  }
+  wxPill.addEventListener("click",function(){ wxModal.hidden=false; wxRenderModal(); wxLoad(); });
+  document.getElementById("wxClose").addEventListener("click",function(){ wxModal.hidden=true; });
+  wxModal.addEventListener("pointerdown",function(e){ if(e.target===wxModal) wxModal.hidden=true; });
+  document.getElementById("wxReload").addEventListener("click",function(){ wxLoad(true); });
+  document.getElementById("wxLog").addEventListener("click",function(){
+    if(VIEWER||!wxUsable()) return;
+    log("기상: "+wxLine()); wxModal.hidden=true;
+  });
+  document.addEventListener("visibilitychange",function(){ if(!document.hidden){ wxRender(); wxLoad(); } });
+  window.addEventListener("online",function(){ wxFail=0; wxLoad(); });
+  setInterval(function(){ if(!document.hidden){ wxRender(); wxLoad(); } },60000);
+  var wxReady=true;
+  wxRender(); wxLoad();
 
   /* 새 보드(저장 이력 없음)면 출동대 프리셋 선택부터 시작 */
   /* V2.76: 첫 지도 탭도 사용자 이름부터 고르고 → 프리셋 (참여 링크로 들어온 경우는 생략) */
