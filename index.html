@@ -1313,7 +1313,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.91</span>
+  <span class="proto">V 2.92</span>
 </nav>
 </div>
 
@@ -2178,7 +2178,18 @@
   var maps=(SAVED&&SAVED.maps&&SAVED.maps.length)?SAVED.maps
     :[{n:(!SAVED&&myName())?myName()+"1":"지도 1", strokes:(SAVED&&SAVED.strokes)||[], view:(SAVED&&SAVED.view)||{s:1,tx:0,ty:0}, geo:(SAVED&&SAVED.geo)||null}];
   maps.forEach(function(m){ if(!m.strokes) m.strokes=[]; if(!m.view) m.view={s:1,tx:0,ty:0}; });
-  var mi=(SAVED&&SAVED.mi>=0&&SAVED.mi<maps.length)?SAVED.mi:0;
+  /* 지운 탭(V2.92): 말·삭제 기록·병합이 모두 탭 번호를 쓰므로 배열에서 빼지 않고 자리만 비워 둔다.
+     표시는 탭의 del에 넣는다(구버전 앱도 del은 그대로 옮긴다): "!off"=지운 시각, "!on"=되살린 시각. 새 탭은 항상 맨 뒤 */
+  function tabOff(m){ var d=m&&m.del; return !!(d&&d["!off"]>(d["!on"]||0)); }
+  function mapOff(i){ return !maps[i]||tabOff(maps[i]); }
+  function liveMaps(){ return maps.filter(function(m){ return !tabOff(m); }); }
+  function liveNear(i){   /* i부터 앞으로, 없으면 뒤로 가장 가까운 남은 탭 */
+    var k; i=Math.min(i,maps.length-1);
+    for(k=i;k>=0;k--) if(!mapOff(k)) return k;
+    for(k=i+1;k<maps.length;k++) if(!mapOff(k)) return k;
+    return 0;
+  }
+  var mi=liveNear((SAVED&&SAVED.mi>=0&&SAVED.mi<maps.length)?SAVED.mi:0);
   function syncMapState(){ if(maps[mi]){ maps[mi].strokes=strokes; maps[mi].view=view; maps[mi].geo=geo; } }
 
   /* ── 뷰포트 (평면도 확대·이동) ── */
@@ -3681,7 +3692,7 @@
   /* ── 지도 탭 UI: 전환·추가·이름변경(더블탭)·삭제(× 두 번) ── */
   var mapTabsEl=document.getElementById("mapTabs");
   function switchMap(i){
-    if(i===mi||!maps[i]) return;
+    if(i===mi||mapOff(i)) return;
     syncMapState();
     deselectShape();
     mi=i;
@@ -3693,14 +3704,16 @@
   }
   function renderMapTabs(){
     mapTabsEl.textContent="";
+    var many=liveMaps().length>1;
     maps.forEach(function(m,i){
+      if(tabOff(m)) return;
       var b=document.createElement("button");
       b.className="mTab";
       b.setAttribute("aria-pressed", i===mi?"true":"false");
       var nm=document.createElement("span");
       nm.className="mtName"; nm.textContent=m.n||("지도 "+(i+1));
       b.appendChild(nm);
-      if(maps.length>1){
+      if(many){
         var x=document.createElement("span");
         x.className="mtX"; x.textContent="×"; x.setAttribute("role","button"); x.setAttribute("aria-label","이 지도 탭 삭제");
         x.addEventListener("pointerdown",function(e){ e.stopPropagation(); });
@@ -3751,7 +3764,7 @@
       mnInput=document.getElementById("mnInput"),
       mnPrev=document.getElementById("mnPrev"), mnSel="", mnMode="add";
   /* 번호 계산 대상: 추가=전체 탭, 첫 탭 이름 짓기=현재 탭 제외 */
-  function mnList(){ return mnMode==="first"?maps.filter(function(m,i){ return i!==mi; }):maps; }
+  function mnList(){ return mnMode==="first"?maps.filter(function(m,i){ return i!==mi&&!tabOff(m); }):liveMaps(); }
   var MN_ROLES=["지휘팀장","선착대장","안전점검관","조사원","지도"];
   function mnRender(){
     mnQuick.querySelectorAll(".btn").forEach(function(b){
@@ -3795,17 +3808,17 @@
     }else addMapTab(nm);
   });
   function deleteMap(i){
-    if(maps.length<2||!maps[i]) return;
-    /* 이 탭 소속 말은 함께 삭제(탭별 독립 구성), 뒤 탭 말들의 소속 번호 당김 */
-    var removed=0;
+    if(mapOff(i)||liveMaps().length<2) return;
+    syncMapState();
+    /* 이 탭 소속 말과 그림은 함께 삭제(탭별 독립 구성) */
+    var removed=0, now=Date.now(), m=maps[i], del=m.del||(m.del={}), name=m.n||("지도 "+(i+1));
     document.querySelectorAll(".chip").forEach(function(c){
-      var cm=+(c.dataset.mi||0);
-      if(cm===i){ chipDel[cm+"|"+c.dataset.name]=Date.now(); c.remove(); removed++; }
-      else if(cm>i){ c.dataset.mi=cm-1; }
+      if(+(c.dataset.mi||0)===i){ chipDel[i+"|"+c.dataset.name]=now; c.remove(); removed++; }
     });
-    var name=maps[i].n||("지도 "+(i+1));
-    maps.splice(i,1);
-    if(mi>=i) mi=Math.max(0, mi-1);
+    m.strokes.forEach(function(x){ del[strokeKey(x)]=now; });
+    m.strokes=[]; m.geo=null;
+    del["!off"]=Math.max(now,(del["!on"]||0)+1);
+    mi=liveNear(mi);
     strokes=maps[mi].strokes; view=maps[mi].view; geo=maps[mi].geo; geoO=null;
     deselectShape();
     updateMapUi(); applyView(); renderMapTabs(); updateChipVis();
@@ -5182,14 +5195,14 @@
     var m0=boardMeta();
     if(m0&&m0.share) mrow("공유 코드", m0.share+(VIEWER?" (이 기기: 보기 전용)":""));
     if(wxUsable()) mrow("기상", wxLine());
-    mrow("지도 탭", maps.map(function(m,i){return (m.n||"지도 "+(i+1));}).join(", "));
+    mrow("지도 탭", maps.map(function(m,i){return tabOff(m)?"":(m.n||"지도 "+(i+1));}).filter(Boolean).join(", "));
 
     /* 2. 지도 현황 (현재 탭 스냅샷) */
     rpEl("h4",null,"2. 지도 현황 — "+((maps[mi]&&maps[mi].n)||"지도"),reportPage);
     var snap=rpMapSnapshot();
     if(snap){
       var img=rpEl("img","rpMap",null,reportPage); img.src=snap;
-      if(maps.length>1) rpEl("p","rpSub","※ 현재 보고 있는 지도 탭만 이미지로 포함됩니다.",reportPage);
+      if(liveMaps().length>1) rpEl("p","rpSub","※ 현재 보고 있는 지도 탭만 이미지로 포함됩니다.",reportPage);
     }else rpEl("p","rpNone","지도 이미지를 만들 수 없습니다 (브라우저 보안 제한)",reportPage);
 
     /* 3. 출동대 현황 */
@@ -5199,6 +5212,7 @@
     ["지도","구역","출동대"].forEach(function(h){ rpEl("th",null,h,hr); });
     var anyChip=false;
     maps.forEach(function(m,mIdx){
+      if(tabOff(m)) return;
       var rows=[];
       var plan=rpChipsOf("#planLayer .chip",mIdx);
       if(plan.length) rows.push(["지도 배치",plan.join(", ")]);
@@ -6222,6 +6236,7 @@
       "[보드 목록]\n"+boardIndex.map(function(b,i){ return "B"+(i+1)+" "+(b.id===currentId?(incidentEl.textContent.trim()||"이름 없는 보드")+" (사용 중)":b.name||"이름 없는 보드")+", 수정 "+fmtTime(b.updated); }).join("\n"));
     a.push("배치된 출동대 집계(전체 지도 탭): "+vch+"대, 확인된 인원 "+pp+"명");
     maps.forEach(function(m,i){
+      if(tabOff(m)) return;
       var nm=m.n||("지도 "+(i+1)), b=[], pl=chatChips("#planLayer .chip",i), tr=chatChips("#tray .chip",i);
       if(pl.length) b.push("지도 위: "+pl.join(", "));
       Array.prototype.forEach.call(laneList.children,function(l){
@@ -6381,7 +6396,7 @@
       var m=mi, nm=maps[mi].n, keep=list.map(function(x){ return {i:strokes.indexOf(x), s:JSON.parse(js(x))}; });
       list.forEach(function(x){ var k=strokeKey(x); for(var i=spots.length-1;i>=0;i--) if(spots[i].k===k) spots.splice(i,1); });
       back(label,function(){
-        syncMapState(); if(!maps[m]||maps[m].n!==nm) return false;
+        syncMapState(); if(mapOff(m)||maps[m].n!==nm) return false;
         keep.forEach(function(z){ z.s.id=genId(); maps[m].strokes.splice(Math.min(z.i,maps[m].strokes.length),0,z.s); });   /* 옛 id는 삭제 기록에 있어 병합 때 다시 지워진다 */
       });
     }
@@ -6394,7 +6409,7 @@
       return c&&c.parentElement===planLayer?[+c.dataset.wx,+c.dataset.wy]:null;
     }
     function tabOf(n){
-      var a=[]; maps.forEach(function(m,i){ if(same(m.n||"지도 "+(i+1))===same(n)) a.push(i); }); return a.length===1?a[0]:-1;
+      var a=[]; maps.forEach(function(m,i){ if(!tabOff(m)&&same(m.n||"지도 "+(i+1))===same(n)) a.push(i); }); return a.length===1?a[0]:-1;
     }
     function goTab(i){   /* 탭을 옮긴 뒤에는 그 탭 기준으로 계속 실행. 기준물 번호는 질문했을 때의 탭에서만 통한다 */
       if(i!==mi){ switchMap(i); }
@@ -6533,11 +6548,11 @@
         back("비상 선언",function(){ if(!emState||emState.ts!==me) return false; emState=old; applyEm(); });
       },
       "지도탭 추가":function(a,text){
-        var b=text.replace(/\s*\d+$/,"").trim().slice(0,8)||myName()||"지휘팀장", nm=/\d$/.test(text)&&tabOf(text)<0?text.slice(0,12):nextTabName(b,maps);
+        var b=text.replace(/\s*\d+$/,"").trim().slice(0,8)||myName()||"지휘팀장", nm=/\d$/.test(text)&&tabOf(text)<0?text.slice(0,12):nextTabName(b,liveMaps());
         addMapTab(nm,true); goTab(mi); out.push("지도 탭 추가: "+nm);
         back(nm+" 탭",function(){
           var i=tabOf(nm); syncMapState();
-          if(i<0||maps.length<2||maps[i].strokes.length||document.querySelectorAll(".chip").length&&Array.prototype.some.call(document.querySelectorAll(".chip"),function(c){ return +(c.dataset.mi||0)===i; })) return false;
+          if(i<0||liveMaps().length<2||maps[i].strokes.length||document.querySelectorAll(".chip").length&&Array.prototype.some.call(document.querySelectorAll(".chip"),function(c){ return +(c.dataset.mi||0)===i; })) return false;
           deleteMap(i);
         });
       },
@@ -6555,10 +6570,10 @@
       "지도탭 삭제":function(a){
         var i=tabOf(a.place), nm;
         if(i<0){ out.push("\""+a.place+"\" 지도 탭이 없습니다"); return; }
-        if(maps.length<2){ out.push("하나뿐인 지도 탭은 지울 수 없습니다"); return; }
+        if(liveMaps().length<2){ out.push("하나뿐인 지도 탭은 지울 수 없습니다"); return; }
         nm=maps[i].n||"지도 "+(i+1);
-        tap.push(["\""+nm+"\" 탭 삭제",function(){ var j=tabOf(nm); if(j<0||maps.length<2) return "이미 없는 탭입니다."; deleteMap(j); return nm+" 탭을 삭제했습니다."; }]);
-        out.push(nm+" 탭의 그림과 출동대가 함께 지워지고 되돌릴 수 없습니다. 아래 버튼을 누르거나 \"네\"라고 답하세요"+(shareCode()?". 공유 중에는 지운 탭이 다시 나타날 수 있습니다":""));
+        tap.push(["\""+nm+"\" 탭 삭제",function(){ var j=tabOf(nm); if(j<0||liveMaps().length<2) return "이미 없는 탭입니다."; deleteMap(j); return nm+" 탭을 삭제했습니다."; }]);
+        out.push(nm+" 탭의 그림과 출동대가 함께 지워지고 되돌릴 수 없습니다. 아래 버튼을 누르거나 \"네\"라고 답하세요");
       },
       "지도":function(a,text){
         var on=!!(geo&&geo.on), g, m=mi, nm=maps[mi].n;
@@ -6577,7 +6592,7 @@
           if(VIEWER){ out.push(text+": "+RO); return; }
           if(!geo){ out.push("지울 지도 배경이 없습니다"); return; }
           g=geo; clearMapBg();
-          back("지도 배경",function(){ syncMapState(); if(!maps[m]||maps[m].n!==nm||maps[m].geo) return false; maps[m].geo=g; if(m===mi){ geo=g; geoO=null; updateMapUi(); } });
+          back("지도 배경",function(){ syncMapState(); if(mapOff(m)||maps[m].n!==nm||maps[m].geo) return false; maps[m].geo=g; if(m===mi){ geo=g; geoO=null; updateMapUi(); } });
         }
         out.push(text);
       },
@@ -6699,7 +6714,7 @@
         nm=maps[mi].n; var ln=body&&body.dataset.lane, r=rec(c), m=mi;
         log("말 삭제: "+n+" ("+(c.parentElement===tray?"미배치":chipZone(c))+")"); chipDel[mi+"|"+n]=Date.now(); c.remove(); out.push("출동대 삭제: "+n);
         back(n,function(){
-          if(chatChip(n,m).length||!maps[m]||maps[m].n!==nm) return false;
+          if(chatChip(n,m).length||mapOff(m)||maps[m].n!==nm) return false;
           addChipFromData(d); var x=chatChip(n,m)[0]; if(ln&&chatLane(ln)) placeInFlow(x,chatLane(ln));
           x.dataset.ts=Math.max(Date.now(),(chipDel[m+"|"+n]||0)+1); r.ts=x.dataset.ts;
         });
@@ -6855,12 +6870,13 @@
 
   /* ── AI 없이 바로 보여 주는 정리: 보드에 있는 사실만 ── */
   function chatFacts(){
-    var f={v:0,p:0,zero:[],plan:[],tray:[],lanes:[],marks:{},memo:[],prio:[]}, all=maps.length>1;
+    var f={v:0,p:0,zero:[],plan:[],tray:[],lanes:[],marks:{},memo:[],prio:[]}, all=liveMaps().length>1;
     function nm(c){ var n=crewCount(c); return c.dataset.name+(n?" "+n+"명":""); }
     document.querySelectorAll("#laneList .chip,#planLayer .chip").forEach(function(c){
       var n=crewCount(c); f.v++; f.p+=n; if(!n) f.zero.push(c.dataset.name);
     });
     maps.forEach(function(m,i){
+      if(tabOff(m)) return;
       var a=Array.prototype.filter.call(planLayer.querySelectorAll(".chip"),function(c){ return +(c.dataset.mi||0)===i; }).map(nm);
       if(a.length) f.plan.push((all?(m.n||"지도 "+(i+1))+": ":"")+a.join(", "));
       (m.strokes||[]).forEach(function(k){
@@ -7037,6 +7053,7 @@
     }
     var done=chatDo(acts,spots,m0,say), b=[], w, bar;
     if(acts.some(function(a){ return /기록$|^무전$/.test(a.do); })) chatLast=null;   /* 기록 뒤의 "되돌려줘"가 그 전 작업을 되돌리지 않게 */
+    if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
@@ -7361,7 +7378,7 @@
     b=b||[]; r=r||[]; l=l||[];
     if(!r.length) return l;
     if(!l.length) return r;
-    /* 탭 수는 항상 큰 쪽 — 늦은 푸시가 새 탭을 지우지 않게 (탭 삭제 전파는 드문 경쟁에서 유령 복귀 가능) */
+    /* 탭 수는 항상 큰 쪽 — 늦은 푸시가 새 탭을 지우지 않게. 지운 탭도 자리는 남고 del 합집합으로 삭제가 전파된다(settleTabs) */
     var n=Math.max(r.length,l.length);
     var out=[];
     for(var i=0;i<n;i++){
@@ -7382,6 +7399,18 @@
                  strokes:delFilter(src.strokes, del) });
     }
     return out;
+  }
+  /* 지운 탭 정리(V2.92): 이미 있던 말·그림은 상대가 그 사이 옮겼어도 버린다.
+     지운 기기가 본 적 없는 새 말·그림이 있으면 그것만 남겨 탭을 되살린다(오프라인 작업 보호). 어느 기기에서 해도 결과가 같다 */
+  function settleTabs(out){
+    var ms=out.maps||[], last=-1, live=0;
+    ms.forEach(function(m,i){
+      if(!tabOff(m)){ live++; return; }
+      out.chips=out.chips.filter(function(c){ return (c.m||0)!==i||!((i+"|"+c.n) in out.cdel); });
+      if(m.strokes.length||out.chips.some(function(c){ return (c.m||0)===i; })){ m.del["!on"]=m.del["!off"]+1; live++; }
+      else{ m.geo=null; if(last<0||m.del["!off"]>ms[last].del["!off"]) last=i; }
+    });
+    if(!live&&last>=0) ms[last].del["!on"]=ms[last].del["!off"]+1;   /* 서로 다른 탭을 지워 하나도 안 남으면 마지막에 지운 것을 살린다 */
   }
   function mergeLogs(r,l){
     var seen={}, out=[];
@@ -7418,6 +7447,7 @@
     })();
     out.chips=mergeChips(base.chips, remote.chips, local.chips, out.cdel);
     out.maps=mergeMaps(base.maps, remote.maps, local.maps);
+    settleTabs(out);
     out.logs=mergeLogs(remote.logs, local.logs);
     out.ckd=mergeByRole(base.ckd, remote.ckd, local.ckd);
     out.rdc=mergeByRole(base.rdc, remote.rdc, local.rdc);
@@ -7455,7 +7485,7 @@
       });
       maps=incoming;
       ensureStrokeIds();
-      if(mi>=maps.length) mi=maps.length-1;
+      mi=liveNear(mi);
       strokes=maps[mi].strokes; view=maps[mi].view; geo=maps[mi].geo; geoO=null;
       updateMapUi(); renderMapTabs();
       redraw(); rebuildShapeX();
