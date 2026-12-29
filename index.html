@@ -1319,7 +1319,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.93</span>
+  <span class="proto">V 2.94</span>
 </nav>
 </div>
 
@@ -7328,10 +7328,33 @@
   var syncBaseObj=null;
   try{ syncBaseObj=JSON.parse(localStorage.getItem("fireboard-syncbase-"+currentId)||"null"); }catch(e){}
   function setSyncBase(st){
-    syncBaseObj=st;
-    try{ localStorage.setItem("fireboard-syncbase-"+currentId, JSON.stringify(st)); }catch(e){}
+    /* 반드시 사본으로 보관(V2.94) — 화면의 maps·strokes를 같이 가리키면 내가 옮긴 표기가 base에서도 바뀌어 "변경 없음"으로 보인다 */
+    var s=JSON.stringify(st);
+    syncBaseObj=JSON.parse(s);
+    try{ localStorage.setItem("fireboard-syncbase-"+currentId, s); }catch(e){}
   }
   function js(v){ return JSON.stringify(v===undefined?null:v); }
+  /* 공유 내용 비교용(V2.94): 보는 탭·지도 위치·배율은 기기마다 다르므로 빼고 견준다.
+     통째로 견주면 가만히 있어도 두 기기가 서로 끝없이 다시 보낸다. 키 순서와 빈 값 차이도 무시(배열 순서는 유지) */
+  function shareKey(st){
+    var o={}, hasMaps=st.maps&&st.maps.length;
+    Object.keys(st).forEach(function(k){
+      if(k==="mi"||k==="view"||k==="ui"||(hasMaps&&(k==="strokes"||k==="geo"))) return;
+      o[k]=st[k];
+    });
+    if(hasMaps) o.maps=st.maps.map(function(m){
+      var c={}; Object.keys(m).forEach(function(k){ if(k!=="view") c[k]=m[k]; }); return c;
+    });
+    return JSON.stringify(o,function(k,v){
+      if(!v||typeof v!=="object"||Array.isArray(v)) return v;
+      var r={};
+      Object.keys(v).sort().forEach(function(x){
+        var y=v[x];
+        if(y!=null&&(typeof y!=="object"||Object.keys(y).length)) r[x]=y;
+      });
+      return r;
+    });
+  }
   function unionDel(a,b){
     var o={},k;
     for(k in (a||{})) o[k]=a[k];
@@ -7485,7 +7508,7 @@
     }
     applyRemote(merged);
     setSyncBase(st);
-    if(!VIEWER && js(merged)!==js(st)) schedulePush();   /* 지켜낸 로컬 변경을 원격에도 반영 */
+    if(!VIEWER && shareKey(merged)!==shareKey(st)) schedulePush();   /* 지켜낸 로컬 변경을 원격에도 반영 */
   }
 
   /* 원격 상태를 화면에 반영 (리로드 없이 전체 재구성) */
@@ -7591,18 +7614,22 @@
     if(!code || !fbReady() || VIEWER) return;
     fbInit();
     whenAuthed(function(){
+      /* 조작 중에 받아 둔 상대 변경이 화면에 아직 없으면 먼저 반영 — 그대로 합치면 base만 앞서가 상대 변경을 되돌린다(V2.94) */
+      flushRemote();
+      if(pendingRemote){ schedulePush(); return; }
       var curSt=localSnapshot();
       /* base(마지막 합의 상태)를 기준으로 원격 최신본과 병합해 올린다 — 통째 덮어쓰기 금지 */
-      var out=curSt;
-      if(syncBaseObj && lastPayload){
-        try{ out=mergeState(JSON.parse(lastPayload), curSt); }catch(e){ out=curSt; }
+      var out=curSt, last=null;
+      try{ last=lastPayload?JSON.parse(lastPayload):null; }catch(e){}
+      if(syncBaseObj && last){
+        try{ out=mergeState(last, curSt); }catch(e){ out=curSt; }
       }
+      if(last && shareKey(out)===shareKey(last)){ setSyncBase(out); return; }   /* 보는 위치만 바뀜 → 보내지 않는다 */
       var s=JSON.stringify(out);
-      if(s===lastPayload){ setSyncBase(out); return; }
       lastPayload=s;
       fdb.collection("rooms").doc(code).set({s:s, by:deviceId, up:Date.now()}).catch(function(){});
       setSyncBase(out);
-      if(js(out)!==js(curSt)){
+      if(shareKey(out)!==shareKey(curSt)){
         /* 원격에만 있던 변경이 병합됐으면 화면에도 반영 — 그리기·드래그·핸들 조작 중엔 끝나고 */
         if(drag||cur||shapeMan) pendingRemote=out;
         else { try{ applyRemote(out); }catch(e){} }
