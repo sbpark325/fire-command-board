@@ -1150,7 +1150,7 @@
 </style>
 
 <header class="topbar">
-  <div class="brand">현장지휘 보드<span class="proto">V 2.82</span></div>
+  <div class="brand">현장지휘 보드<span class="proto">V 2.83</span></div>
   <div class="incident" contenteditable="true" spellcheck="false" aria-label="사건명"></div>
   <span id="viewerBadge" role="button" title="이 기기의 권한 — 탭해서 보기 전용/편집 모드 전환"></span>
   <div class="clock" id="clock">--:--:--</div>
@@ -5059,7 +5059,7 @@
   var AI_PROV_K="fireboard-ai-prov", CHAT_PROV_K="fireboard-chat-prov";
   var AI_KEY_KS={gemini:"fireboard-ai-key-gemini", anthropic:"fireboard-ai-key", ocr:"fireboard-ai-key-ocr"};
   var AI_MODEL_KS={gemini:"fireboard-ai-model-gemini", anthropic:"fireboard-ai-model", ocr:"fireboard-ai-model-ocr"};
-  var AI_MODEL_DEFS={gemini:"gemini-3.6-flash", anthropic:"claude-opus-5", ocr:"tesseract-kor"};   /* 2.5-flash는 신규 사용자에게 404(2026-08 확인) */
+  var AI_MODEL_DEFS={gemini:"gemini-helium", anthropic:"claude-opus-5", ocr:"tesseract-kor"};   /* gemini-helium: 2026-12-18 정식, 무료 티어 있음(2026-12 확인) */
   var AI_PROV_INFO={
     gemini:{name:"Google Gemini", ph:"AQ.… 또는 AIza…",
       note:"키는 aistudio.google.com/apikey 에서 무료로 발급합니다."},
@@ -5075,6 +5075,13 @@
     if(p&&AI_KEY_KS[p]) return p;
     /* V2.23에서 Anthropic 키만 저장해 둔 기기는 그대로 Anthropic 유지 */
     return lsGet(AI_KEY_KS.anthropic)?"anthropic":"gemini";
+  }
+  /* V2.82까지는 혼잡 때 쓴 대체 모델이 기기에 고정됐다(gemini-flash-latest는 2025-12 구형을 가리킴) → 한 번만 정리 */
+  if(!lsGet("fireboard-ai-model-v")){
+    try{
+      if(["gemini-3.6-flash","gemini-flash-latest","gemini-3.5-flash","gemini-3-flash-preview"].indexOf(lsGet(AI_MODEL_KS.gemini))>=0) localStorage.removeItem(AI_MODEL_KS.gemini);
+      localStorage.setItem("fireboard-ai-model-v","283");
+    }catch(e){}
   }
   function aiKey(prov){ return lsGet(AI_KEY_KS[prov||aiProv()]); }
   function aiModel(prov){ prov=prov||aiProv(); return lsGet(AI_MODEL_KS[prov])||AI_MODEL_DEFS[prov]; }
@@ -5414,7 +5421,7 @@
   var AI_USER_TEXT="이 출동지령서를 읽어 사건 정보와 출동대 목록을 추출하세요.";
   /* 공급자 분기 — 둘 다 모델이 낸 JSON 문자열을 resolve */
   function aiCall(b64){
-    return aiProv()==="gemini" ? aiCallGemini(b64, aiModel("gemini"), false) : aiCallClaude(b64, true);
+    return aiProv()==="gemini" ? aiCallGemini(b64, aiModel("gemini")) : aiCallClaude(b64, true);
   }
   /* Gemini 스키마: Claude용 json_schema에서 additionalProperties를 빼고 type을 대문자로 */
   function aiSchemaG(x){
@@ -5430,50 +5437,61 @@
     return x;
   }
   /* Gemini generateContent (Google AI Studio 키, 브라우저 직접 호출).
-     404(모델 폐기)·503(모델 혼잡)이면 대체 모델 체인으로 자동 재시도, 성공한 모델을 기기에 저장 */
-  var AI_GEM_FALLBACKS=["gemini-3.6-flash","gemini-flash-latest","gemini-3.5-flash"];
+     404(모델 없음)·429(그 모델의 한도 초과)·503(혼잡)이면 다음 모델로 자동 재시도.
+     대체 모델은 기기에 저장하지 않는다 — 막힌 모델만 10분 건너뛰고 다시 기본 모델부터 쓴다 (V2.83) */
+  var AI_GEM_FALLBACKS=["gemini-helium","gemini-4-hydrogen","gemini-3.8-flash","gemini-3.5-flash-lite"];
+  var aiGemSkip={};
   function aiGemNext(tried){
-    for(var i=0;i<AI_GEM_FALLBACKS.length;i++)
-      if(tried.indexOf(AI_GEM_FALLBACKS[i])<0) return AI_GEM_FALLBACKS[i];
-    return null;
+    var c=AI_GEM_FALLBACKS.filter(function(m){ return tried.indexOf(m)<0; });
+    return c.filter(function(m){ return !(aiGemSkip[m]>Date.now()); })[0]||null;
+  }
+  function aiGemStart(m){ return aiGemSkip[m]>Date.now()?(aiGemNext([m])||m):m; }
+  /* opt.schema/think/max → generationConfig. legacy: 새 형식을 거부하는 모델용 예전 필드 */
+  function aiGemBody(req, opt, legacy){
+    var g={maxOutputTokens:opt.max};
+    if(legacy){ g.responseMimeType="application/json"; g.responseSchema=aiSchemaG(opt.schema); }
+    else{
+      g.responseFormat={text:{mimeType:"APPLICATION_JSON", schema:opt.schema}};
+      g.thinkingConfig={thinkingLevel:opt.think};
+    }
+    return JSON.stringify(Object.assign({},req,{generationConfig:g}));
   }
   var AI_IMG_NO="모델이 이 이미지 처리를 거부했습니다 — 다른 사진으로 다시 시도하세요";
-  function aiCallGemini(b64, model, retried){
+  function aiCallGemini(b64, model){
     return aiPostGemini({
       systemInstruction:{parts:[{text:AI_SYSTEM}]},
       contents:[{role:"user", parts:[
         {inline_data:{mime_type:"image/jpeg", data:b64}},
         {text:AI_USER_TEXT}
-      ]}],
-      generationConfig:{responseMimeType:"application/json", responseSchema:aiSchemaG(AI_SCHEMA), maxOutputTokens:16000}
-    }, model, retried, {no:AI_IMG_NO});
+      ]}]
+    }, aiGemStart(model), [], {no:AI_IMG_NO, schema:AI_SCHEMA, think:"medium", max:16000});
   }
   /* 전송·오류 해석·모델 대체 — opt.no=거부 시 문구, opt.signal=중단 신호 */
-  function aiPostGemini(body, model, retried, opt){
+  function aiPostGemini(req, model, tried, opt, legacy){
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",
-        {method:"POST", headers:{"content-type":"application/json","x-goog-api-key":aiKey("gemini")}, body:JSON.stringify(body), signal:opt.signal})
+        {method:"POST", headers:{"content-type":"application/json","x-goog-api-key":aiKey("gemini")}, body:aiGemBody(req,opt,legacy), signal:opt.signal})
       .then(function(r){
         return r.json().catch(function(){ return {}; }).then(function(j){
           if(!r.ok){
             var msg=(j&&j.error&&j.error.message)||("HTTP "+r.status);
-            var tried=Array.isArray(retried)?retried:[]; tried=tried.concat([model]);
-            if((r.status===404||r.status===503) && tried.length<=3){
-              /* 404: 폐기 안내문의 권장 모델 우선. 503: 혼잡 — 안정 모델 체인으로 교체 */
+            if(r.status===400&&!legacy&&!/API key|API_KEY/i.test(msg)) return aiPostGemini(req,model,tried,opt,true);
+            tried=tried.concat([model]);
+            if((r.status===404||r.status===429||r.status===503) && tried.length<=5){
+              aiGemSkip[model]=Date.now()+600000;
+              /* 404: 안내문의 권장 모델 우선. 429·503: 한도와 혼잡은 모델마다 따로라 다음 모델로 */
               var rec=null;
               if(r.status===404)
                 rec=(msg.match(/models\/gemini-[\w.-]+/g)||[]).map(function(n){ return n.slice(7); })
                       .filter(function(n){ return tried.indexOf(n)<0; }).pop();
               var next=rec||aiGemNext(tried);
-              if(next) return aiPostGemini(body,next,tried,opt);
+              if(next) return aiPostGemini(req,next,tried,opt);
             }
             if(/API key|API_KEY/i.test(msg)||r.status===401||r.status===403) msg="API 키가 올바르지 않거나 권한이 없습니다 (API 설정에서 확인)";
             else if(r.status===404) msg="모델 '"+model+"'을(를) 찾을 수 없습니다 — API 설정에서 모델명을 비우거나 확인하세요";
-            else if(r.status===429) msg="무료 한도 초과 — 잠시 후(1분쯤) 다시 시도하세요";
+            else if(r.status===429) msg="무료 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요. 하루 한도를 다 썼다면 다음 날 풀립니다";
             else if(r.status===503) msg="API 서버 혼잡(모델 "+model+") — 잠시 후 다시 시도하거나 API 설정에서 모델을 바꿔 보세요";
             throw new Error(msg);
           }
-          /* 성공: 저장된 모델과 다르면(폴백으로 성공) 이 모델을 기기에 저장 — 다음부터 바로 사용 */
-          if(model!==aiModel("gemini")){ try{ localStorage.setItem(AI_MODEL_KS.gemini,model); }catch(e){} }
           var cand=(j.candidates||[])[0];
           if(!cand){
             if(j.promptFeedback&&j.promptFeedback.blockReason) throw new Error(opt.no);
@@ -5481,26 +5499,10 @@
           }
           if(cand.finishReason==="SAFETY"||cand.finishReason==="PROHIBITED_CONTENT") throw new Error(opt.no);
           if(cand.finishReason==="MAX_TOKENS") throw new Error("출력이 잘렸습니다 — 다시 시도하세요");
-          var txt=""; ((cand.content&&cand.content.parts)||[]).forEach(function(pt){ if(pt.text) txt+=pt.text; });
+          var txt=""; ((cand.content&&cand.content.parts)||[]).forEach(function(pt){ if(pt.text&&!pt.thought) txt+=pt.text; });
           return txt;
         });
       });
-  }
-  function aiGeminiPickModel(){
-    return fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":aiKey("gemini")}})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        var ms=(j.models||[]).filter(function(m){ return (m.supportedGenerationMethods||[]).indexOf("generateContent")>=0; })
-          .map(function(m){ return (m.name||"").replace(/^models\//,""); });
-        function ver(n){ var mm=n.match(/gemini-(\d+(?:\.\d+)?)/); return mm?parseFloat(mm[1]):0; }
-        if(ms.indexOf("gemini-flash-latest")>=0) return "gemini-flash-latest";
-        var flash=ms.filter(function(n){ return /^gemini-\d+(?:\.\d+)?-flash$/.test(n); });
-        flash.sort(function(a,b){ return ver(b)-ver(a); });
-        if(flash.length) return flash[0];
-        var any=ms.filter(function(n){ return /flash/.test(n)&&!/tts|image|audio|live|embedding/.test(n); });
-        any.sort(function(a,b){ return ver(b)-ver(a); });
-        return any[0]||null;
-      }).catch(function(){ return null; });
   }
   /* Claude Messages API 호출 (구조화 출력). fallbacks 베타가 거부되면 한 번 빼고 재시도 */
   function aiCallClaude(b64, useFallback){
@@ -6440,9 +6442,8 @@
     var opt={signal:ac.signal, no:"AI가 이 질문에 답하지 않았습니다. 질문을 바꿔 다시 물어보세요."}, h=chatHist.slice(-CHAT_TURNS*2), r;
     if(p==="gemini") r=aiPostGemini({
         systemInstruction:{parts:[{text:CHAT_SYSTEM}]},
-        contents:h.concat({u:1,t:ask}).map(function(m){ return {role:m.u?"user":"model", parts:[{text:m.t}]}; }),
-        generationConfig:{responseMimeType:"application/json", responseSchema:aiSchemaG(CHAT_SCHEMA), maxOutputTokens:8000}
-      }, aiModel("gemini"), false, opt);
+        contents:h.concat({u:1,t:ask}).map(function(m){ return {role:m.u?"user":"model", parts:[{text:m.t}]}; })
+      }, aiGemStart(aiModel("gemini")), [], Object.assign(opt,{schema:CHAT_SCHEMA, think:"low", max:8000}));
     else r=aiPostClaude({
         model:aiModel("anthropic"), max_tokens:8000, system:CHAT_SYSTEM,
         messages:h.concat({u:1,t:ask}).map(function(m){ return {role:m.u?"user":"assistant", content:m.t}; }),
