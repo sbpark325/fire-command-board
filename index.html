@@ -1313,7 +1313,7 @@
   <button class="rb" id="rdBtn" aria-expanded="false"><svg class="ic"><use href="#i-radio"/></svg><span class="t">무전문</span></button>
   <button class="rb" id="logBtn" aria-expanded="false"><svg class="ic"><use href="#i-log"/></svg><span class="t">기록</span></button>
   <button class="rb" id="chatBtn" aria-expanded="false" title="상황 정리, 날씨, 사용법을 묻거나 배치와 기록을 말로 시킵니다"><svg class="ic"><use href="#i-chat"/></svg><span class="t">챗봇</span></button>
-  <span class="proto">V 2.90</span>
+  <span class="proto">V 2.91</span>
 </nav>
 </div>
 
@@ -6117,11 +6117,11 @@
     "기록":0,"날씨 기록":0,"무전":0,"체크":0,"체크 해제":0,"우선순위":0,"우선순위 수정":0,"우선순위 삭제":0,"칸 추가":0,"칸 이름":0,"칸 삭제":0,
     "지도탭 추가":0,"지도탭 열기":1,"지도탭 이름":0,"지도탭 삭제":0,"지도":1,"주소":0,"사건명":0,"비상":0,"공유":1,"보드":1,"되돌리기":0,"화면":1};
   /* 지우거나 모두에게 알리는 일은 사용자가 그 말을 직접 했을 때만 실행한다(공유 보드의 글이나 모델의 오해로 실행되지 않게) */
-  var CHAT_DELS=/삭제|지워|지우|없애|없앤|빼|뺀|제거|치워|취소|정리|철수|복귀|귀소/;
+  var CHAT_DELS=/삭제|지워|지우|없애|없앤|빼|뺀|제거|치워|취소|철수|복귀|귀소/;
   function chatNeed(kind,text){
     if(/삭제$/.test(kind)||kind==="지도"&&text==="지도 지우기") return [CHAT_DELS,"삭제"];
     if(kind==="체크 해제") return [/해제|취소|풀|빼|지워|지우|삭제/,"체크 해제"];
-    if(kind==="비상") return text==="해제"?[/해제|종료|풀|끝|취소/,"비상 해제"]:[/비상|긴급|탈출|붕괴|고립|철수/,text+" 선언"];
+    if(kind==="비상") return text==="해제"?[/해제|종료|풀|끝|취소/,"비상 해제"]:[/비상|긴급|탈출|붕괴|고립|전원\s*철수/,text+" 선언"];
     if(kind==="공유") return [/공유|링크|코드|보기|편집/,"공유"];
     if(kind==="보드") return text==="삭제"?[CHAT_DELS,"보드 삭제"]:[/보드|사건|현장|목록|사본|복사/,"보드"];
     return null;
@@ -6558,7 +6558,7 @@
         if(maps.length<2){ out.push("하나뿐인 지도 탭은 지울 수 없습니다"); return; }
         nm=maps[i].n||"지도 "+(i+1);
         tap.push(["\""+nm+"\" 탭 삭제",function(){ var j=tabOf(nm); if(j<0||maps.length<2) return "이미 없는 탭입니다."; deleteMap(j); return nm+" 탭을 삭제했습니다."; }]);
-        out.push(nm+" 탭의 그림과 출동대가 함께 지워지고 되돌릴 수 없습니다. 아래 버튼을 누르거나 \"네\"라고 답하세요");
+        out.push(nm+" 탭의 그림과 출동대가 함께 지워지고 되돌릴 수 없습니다. 아래 버튼을 누르거나 \"네\"라고 답하세요"+(shareCode()?". 공유 중에는 지운 탭이 다시 나타날 수 있습니다":""));
       },
       "지도":function(a,text){
         var on=!!(geo&&geo.on), g, m=mi, nm=maps[mi].n;
@@ -7037,6 +7037,7 @@
     }
     var done=chatDo(acts,spots,m0,say), b=[], w, bar;
     if(acts.some(function(a){ return /기록$|^무전$/.test(a.do); })) chatLast=null;   /* 기록 뒤의 "되돌려줘"가 그 전 작업을 되돌리지 않게 */
+    if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
     if(!done.t&&!done.tap.length) done.t="시킨 일을 알아듣지 못해 하지 않았습니다. 조금 더 자세히 말해 주세요.";
